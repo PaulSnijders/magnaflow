@@ -1,7 +1,8 @@
 ---
 title: "Cockpit: counts never truncated, white header links on narrow screens"
-status: ready
+status: done
 created: 2026-12-02
+attempts: 1
 ---
 
 ## Context

@@ -638,6 +638,13 @@ button.danger:disabled { background: transparent; color: var(--muted); border-co
   border-top: 1px solid var(--border);
 }
 
+/* Below 800 px the header wraps and the nav lands on the orange of the banner: white links with
+   the h1's shadow, lava on hover. */
+@media (max-width: 800px) {
+  header.cockpit-header nav a { color: var(--text); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
+  header.cockpit-header nav a:hover { color: var(--lava-bright); }
+}
+
 @media (max-width: 640px) {
   header.cockpit-header {
     flex-wrap: wrap;
@@ -701,7 +708,7 @@ a.btn { display: inline-block; text-decoration: none; }
   white-space: nowrap;
 }
 .projects-table .cell-status { width: 6rem; }
-.projects-table .cell-count { width: 1.9rem; text-align: center; }
+.projects-table .cell-count { width: 1.9rem; text-align: center; text-overflow: clip; }
 .projects-table .cell-watcher { width: 4.9rem; }
 .projects-table td.cell-count { padding-top: 0.55rem; }
 .projects-table th.cell-count { font-size: 1.05rem; cursor: help; }

@@ -120,6 +120,12 @@ function ProjectsCard({ projects, branchFor, onAdd }) {
         </tr>`;
     });
   }
+  // A count is never truncated (index.md "Counts"): each count header gets a width from the longest
+  // number in its column; the fixed table layout sizes the column from it. 1.9rem is the minimum.
+  const countWidth = (/** @type {string} */ key) => {
+    const digits = Math.max(0, ...(projects || []).map((p) => String(p.counts[key] || "").length));
+    return `width: max(1.9rem, calc(${digits}ch + 0.7rem))`;
+  };
   return html`
     <div class="card">
       <h2>
@@ -131,7 +137,7 @@ function ProjectsCard({ projects, branchFor, onAdd }) {
           <thead>
             <tr>
               <th class="cell-project">Project</th><th class="cell-status">Status</th>
-              ${COUNT_COLUMNS.map(([key, icon]) => html`<th class="cell-count count-${key}" title=${key[0].toUpperCase() + key.slice(1)}>${icon}</th>`)}
+              ${COUNT_COLUMNS.map(([key, icon]) => html`<th class="cell-count count-${key}" style=${countWidth(key)} title=${key[0].toUpperCase() + key.slice(1)}>${icon}</th>`)}
               <th class="cell-watcher">Watcher</th><th class="cell-latest">Latest</th>
             </tr>
           </thead>
