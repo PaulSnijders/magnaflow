@@ -25,27 +25,52 @@ item is listed when it is:
 
 ## Projects table
 
-Columns: Project, Branch, Draft, Ready, Running, Questions, Done,
-Aborted, Watcher, Run, Latest. Rows follow registry order (config
-order, then projects added since startup). A registered project whose
-path is missing stays listed, marked "(path missing)", with zero counts.
+Columns: Project, Status, Draft, Ready, Running, Questions, Done,
+Aborted, Watcher, Latest. Rows follow registry order (config order,
+then projects added since startup). A registered project whose path is
+missing stays listed, marked "(path missing)", with empty counts.
+
+The table is built to fit a narrow window: at 600 px wide it needs no
+horizontal scroll. Every row is two lines; text that does not fit its
+column ends in `…`, with the full text in the `title`.
 
 The table renders from `GET /api/projects`, which is git-free and
-mf-run-free (file I/O only), so it is fast on any tree. Branch and Run
-are fetched per project afterwards and never block the rest; a failure
+mf-run-free (file I/O only), so it is fast on any tree. The branch is
+fetched per project afterwards and never blocks the rest; a failure
 shows `?`.
 
-- **Branch**: from `/api/projects/{name}/git`, ` *` when the tree is
-  dirty.
+- **Project**: the name (link to the project page) on the first line,
+  the branch muted on the second, from `/api/projects/{name}/git`,
+  with ` *` when the tree is dirty.
+- **Status**: one pill for the whole project, the most important state
+  in its lane, from the summary's `indicator` field. The first that
+  holds wins: any `questions` → questions; any `running` → running;
+  any `ready` → ready; any `draft` → draft; otherwise the Latest item's
+  own status (`done`, `aborted` or `malformed`). An empty lane shows
+  `-`. Questions ranks first because it is the one state that waits
+  on the human.
+- **Counts** (Draft … Aborted): the headers are icons in the status
+  pill's colour, with the word in their `title`. A zero is an empty
+  cell.
 - **Watcher**: "alive" means `.magnaflow/mf-watch.lock` exists. Presence
   only, no PID check, unlike the project page's Watcher card.
-- **Run**: `running/total` from mf-run's *tracked* fact only, so a
-  service started by hand counts as not running here. `-` without
-  `run:` services. The tooltip lists service URLs, with a loopback host
-  rewritten to the host the browser came in on (display only).
-- **Latest**: the highest-id lane item: id, title truncated to 32
-  characters, status pill (`malformed` when the cmd file does not
-  parse). The rst summary line is deliberately not shown here.
+- **Latest**: the highest-id lane item, id (link to the command page)
+  on the first line, title muted on the second. No status pill: the
+  Status column carries the state.
+
+mf-run is not queried by this page; the services live on the project
+page's Run card.
+
+## Keyboard
+
+Up and Down move a highlight through the project rows and then "+ Add
+project", in that order, without wrapping. The first Down highlights
+the first row; the first Up highlights "+ Add project". Enter opens the
+highlighted row's project page, or the Add project dialog. The
+highlight is real focus on the row's project link (or the button), so
+Tab and the mouse keep working, and it survives a live refetch. The
+keys do nothing while an input, select or textarea has focus or the
+dialog is open.
 
 ## Sound cues
 

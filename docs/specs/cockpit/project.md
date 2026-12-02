@@ -19,11 +19,17 @@ enabled only while a watcher runs, because nothing would consume the
 file otherwise. One late refetch follows, because the log append does
 not reliably raise a file event on Windows.
 
+**New draft** sits next to Check now and shows or hides the
+[New draft command](#new-draft-command) card.
+
 ## Run
 
 Shown only when the project has `run:` services or a `run.stable`. It
 offers Start all and Stop all (hidden when there are no services), and
-per service Start/Stop/Restart plus a log tail of 100 lines. Every read
+per service Start/Stop/Restart plus **log**: a log tail of 100 lines
+headed by one info line with the details the row leaves out (the PID,
+the stopped reason such as a missing pid file, and for stable the
+promoted sha). Every read
 and click shells out to [mf-run](../run/mf-run.md).
 The page tracks no process state itself.
 
@@ -34,13 +40,17 @@ The state combines mf-run's two facts:
 | yes | yes | running |
 | no | yes | running (not started by mf-run) |
 | yes | no | process up, port not answering |
-| no | no | stopped, with the reason |
+| no | no | stopped |
+
+The row shows only the state words; the PID and the stopped reason
+are on the log's info line.
 
 **Stable row**, only when `run.stable` is configured
 ([stable instance](../run/mf-run.md#stable-instance)). It sits below the
 services. It shows the process state as above, plus mf-run's `state`
-(building / ready / failed with its `message`), the short `sha` with
-`dirty`, and `at`. **Behind** is marked when `sha` differs from the
+(building / ready / failed with its `message`), `dirty`, and `at`, whose
+`title` is the short `sha`. The log's info line shows the full `sha`
+and the checked-out HEAD. **Behind** is marked when `sha` differs from the
 checked-out HEAD. That HEAD comes with the run data (one
 `git rev-parse HEAD`), not from the Git card, so the mark clears on the
 same refetch that shows the new promote. The link is `link` shown verbatim when it is set, or
@@ -57,7 +67,9 @@ response, it always had.
 ## Lane
 
 Columns: Id, Title, Status, Attempts, Duration, Branch, action. Newest
-first, 10 at a time. The server's ordinal order (`0005 < 0005B < 0006`)
+first. Visible are the newest 10, or more when needed to show every
+command above the newest `done` one, so a pile of drafts is never cut
+off; the rest sits behind "+ N older". The server's ordinal order (`0005 < 0005B < 0006`)
 is reversed only at render time, so a follow-up sits above its parent
 (marker ↱). Duration comes from the first line of `claude.log` up to the
 last evidence write. It renders as `m:ss` under an hour and `h:mm:ss`
@@ -71,7 +83,8 @@ done.
 
 ## New draft command
 
-Title and body produce `docs/prompts/NNNN-cmd-<slug>.md` with
+Hidden until **New draft** in the action row opens it; it closes again
+on that button or after a successful create. Title and body produce `docs/prompts/NNNN-cmd-<slug>.md` with
 `status: draft`, the next free number, committed immediately.
 Ctrl+Enter submits.
 
@@ -81,8 +94,12 @@ This card is loaded separately from the fast data, because it spawns git
 (which takes seconds on a large untracked tree). A git error never
 blocks the rest of the page.
 
-- **Branch switch** runs `git switch <branch>` to a branch from the
-  listed set. The lane is branch state, so moving a machine between
+- **Branch switch**: choosing a branch in the select runs `git switch
+  <branch>` at once; there is no separate button. Only branches from
+  the listed set, and choosing the current one does nothing. The select
+  is disabled, with the reason in its `title`, while a guard below
+  holds or a switch is in flight; after a failure it shows the branch
+  git is actually on. The lane is branch state, so moving a machine between
   work branches is a checkout and nothing more. It is refused on a dirty
   tree or while a command runs. After the switch it warns, but never
   refuses, when a watcher or services are still up.
