@@ -51,7 +51,8 @@ shows `?`.
   on the human.
 - **Counts** (Draft … Aborted): the headers are icons in the status
   pill's colour, with the word in their `title`. A zero is an empty
-  cell.
+  cell. A count is never truncated: its column widens to the largest
+  number in it, however many digits.
 - **Watcher**: "alive" means `.magnaflow/mf-watch.lock` exists. Presence
   only, no PID check, unlike the project page's Watcher card.
 - **Latest**: the highest-id lane item, id (link to the command page)
