@@ -83,3 +83,9 @@ Two ways in; the spec kit works on its own, the tools build on it.
 
 You can start with specs only and add the tools later: paste the prompt
 again (it runs the update) and answer "yes" to the MagnaFlow question.
+
+## License
+
+[MIT](LICENSE) © 2026 Paul Snijders. Third-party code keeps its own
+license (the cockpit's vendored Preact + htm:
+`tools/mf-cockpit/src/MagnaFlow.MfCockpit/wwwroot/assets/vendor/LICENSE`).
