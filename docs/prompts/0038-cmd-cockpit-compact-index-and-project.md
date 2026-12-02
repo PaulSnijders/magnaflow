@@ -1,7 +1,8 @@
 ---
 title: "Cockpit: compact keyboard-driven index, quieter project page"
-status: ready
+status: done
 created: 2026-12-02
+attempts: 1
 ---
 
 ## Context

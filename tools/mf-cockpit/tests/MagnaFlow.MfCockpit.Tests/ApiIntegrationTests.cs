@@ -50,6 +50,22 @@ public class ApiIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Project_list_returns_the_status_indicator()
+    {
+        _project.WriteCmd("0001-a", status: "draft");
+        _project.WriteCmd("0002-b", status: "ready");
+        _project.WriteCmd("0003-c", status: "done");
+        _project.InitGit();
+
+        using var factory = new CockpitFactory(_configPath);
+        using var client = factory.CreateClient();
+
+        using var doc = JsonDocument.Parse(await client.GetStringAsync("/api/projects"));
+        var row = doc.RootElement[0];
+        Assert.Equal("ready", row.GetProperty("indicator").GetString());
+    }
+
+    [Fact]
     public async Task Project_summary_reports_the_highest_id_command_as_latest()
     {
         _project.WriteCmd("0005-fix-lava", status: "aborted", title: "Fix lava");

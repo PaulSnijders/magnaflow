@@ -9,7 +9,6 @@ import * as Cockpit from "../app.js";
 
 /** @typedef {import("../types.js").ProjectSummary} ProjectSummary */
 /** @typedef {import("../types.js").LiveState} LiveState */
-/** @typedef {import("../types.js").RunStatus} RunStatus */
 /** @typedef {import("../types.js").GitInfo} GitInfo */
 /** @typedef {import("../types.js").NewProjectInfo} NewProjectInfo */
 /** @typedef {import("../types.js").BrowseListing} BrowseListing */
@@ -22,8 +21,6 @@ const state = {
   loadError: null,
   /** Branch cell per project, fetched after the table. @type {Record<string, Cell>} */
   branchFor: {},
-  /** Run cell per project, fetched after the table. @type {Record<string, Cell>} */
-  runFor: {},
   /** @type {LiveState | null} */ live: null,
 };
 
@@ -47,12 +44,9 @@ async function load() {
   cues.observe(projects
     .filter((p) => p.latest)
     .map((p) => ({ project: p.name, id: p.latest?.id, status: p.latest?.status })));
-  // Slow half, fetched separately per project so an expensive `git status` (or an mf-run status
-  // spawn) never delays the fast counts/attention data above.
-  projects.forEach((p) => {
-    loadGitBranch(p.name);
-    loadRunChip(p.name);
-  });
+  // Slow half, fetched separately per project so an expensive `git status` never delays the fast
+  // counts/attention data above. mf-run is not queried here (index.md "Projects table").
+  projects.forEach((p) => loadGitBranch(p.name));
 }
 
 async function loadGitBranch(/** @type {string} */ name) {
@@ -61,28 +55,6 @@ async function loadGitBranch(/** @type {string} */ name) {
     state.branchFor[name] = { text: (info.branch || "-") + (info.dirty ? " *" : "") };
   } catch {
     state.branchFor[name] = { text: "?" };
-  }
-  rerender();
-}
-
-async function loadRunChip(/** @type {string} */ name) {
-  try {
-    const status = /** @type {RunStatus} */ (await Cockpit.api(`/api/projects/${encodeURIComponent(name)}/run`));
-    if (!status.configured || !status.services.length) {
-      state.runFor[name] = { text: "-", cls: "muted" };
-    } else {
-      const running = status.services.filter((s) => s.running).length;
-      // Reachable URLs, host-rewritten (ontwerp-v0.5.md item 3): a hover hint from the index so
-      // localhost-bound services still show the address that works from this browser.
-      const urls = status.services.filter((s) => s.url).map((s) => `${s.name}: ${Cockpit.displayUrl(s.url)}`);
-      state.runFor[name] = {
-        text: `${running}/${status.services.length}`,
-        cls: running === status.services.length ? "" : "muted",
-        title: urls.length ? urls.join("\n") : undefined,
-      };
-    }
-  } catch {
-    state.runFor[name] = { text: "?", cls: "muted" };
   }
   rerender();
 }
@@ -111,38 +83,40 @@ function AttentionCard({ /** @type {ProjectSummary[] | null} */ projects, /** @t
     </div>`;
 }
 
-// The highest-id lane command (ontwerp-v0.5.md item 6): id · truncated title · status pill.
+// The count columns (index.md "Projects table"): icon headers in the status pill's colour, the
+// word in the title; a zero renders as an empty cell.
+const COUNT_COLUMNS = /** @type {const} */ ([
+  ["draft", "✎"], ["ready", "▸"], ["running", "↻"], ["questions", "?"], ["done", "✓"], ["aborted", "✕"],
+]);
+
+// The highest-id lane command (ontwerp-v0.5.md item 6): id link on line 1, title muted on line 2.
+// No pill — the Status column carries the state.
 function LatestCell({ /** @type {string} */ name, /** @type {import("../types.js").CommandRef | null} */ latest }) {
   if (!latest) return html`<span class="muted">-</span>`;
-  const title = latest.title.length > 32 ? latest.title.slice(0, 31) + "…" : latest.title;
-  return [
-    html`<a href=${`command.html?p=${encodeURIComponent(name)}&id=${encodeURIComponent(latest.id)}`}>${latest.id}</a>`,
-    " ", html`<span class="muted">${title}</span>`, " ", html`<${StatusPill} status=${latest.status}/>`,
-  ];
+  return html`
+    <a href=${`command.html?p=${encodeURIComponent(name)}&id=${encodeURIComponent(latest.id)}`} title=${latest.id}>${latest.id}</a>
+    <span class="cell-line2 muted" title=${latest.title}>${latest.title}</span>`;
 }
 
-/** @param {{projects: ProjectSummary[] | null, branchFor: Record<string, Cell>, runFor: Record<string, Cell>, onAdd: () => void}} props */
-function ProjectsCard({ projects, branchFor, runFor, onAdd }) {
+/** @param {{projects: ProjectSummary[] | null, branchFor: Record<string, Cell>, onAdd: () => void}} props */
+function ProjectsCard({ projects, branchFor, onAdd }) {
   let rows = null;
   if (projects && !projects.length) {
-    rows = html`<tr><td colspan="11" class="muted">No projects yet — <button type="button" id="add-project-empty-btn" class="secondary" onClick=${onAdd}>+ Add project</button></td></tr>`;
+    rows = html`<tr><td colspan="10" class="muted">No projects yet — <button type="button" id="add-project-empty-btn" class="secondary" onClick=${onAdd}>+ Add project</button></td></tr>`;
   } else if (projects) {
     rows = projects.map((p) => {
       const branch = branchFor[p.name];
-      const run = runFor[p.name];
+      const line2 = p.exists ? (branch ? branch.text : "…") : "(path missing)";
       return html`
         <tr key=${p.name}>
-          <td><a href=${"project.html?p=" + encodeURIComponent(p.name)}>${p.name}</a>${p.exists ? null : [" ", html`<span class="muted">(path missing)</span>`]}</td>
-          <td class="muted">${branch ? branch.text : "…"}</td>
-          <td>${p.counts.draft}</td>
-          <td>${p.counts.ready}</td>
-          <td>${p.counts.running}</td>
-          <td>${p.counts.questions}</td>
-          <td>${p.counts.done}</td>
-          <td>${p.counts.aborted}</td>
-          <td>${p.watcherAlive ? html`<span class="pill ready">alive</span>` : html`<span class="muted">-</span>`}</td>
-          <td class=${run ? run.cls : "muted"} title=${run ? run.title : undefined}>${run ? run.text : "…"}</td>
-          <td><${LatestCell} name=${p.name} latest=${p.latest}/></td>
+          <td class="cell-project">
+            <a class="project-link" href=${"project.html?p=" + encodeURIComponent(p.name)} title=${p.name}>${p.name}</a>
+            <span class="cell-line2 muted" title=${line2}>${line2}</span>
+          </td>
+          <td class="cell-status">${p.indicator ? html`<${StatusPill} status=${p.indicator}/>` : html`<span class="muted">-</span>`}</td>
+          ${COUNT_COLUMNS.map(([key]) => html`<td class="cell-count">${p.counts[key] || ""}</td>`)}
+          <td class="cell-watcher">${p.watcherAlive ? html`<span class="pill ready">alive</span>` : html`<span class="muted">-</span>`}</td>
+          <td class="cell-latest"><${LatestCell} name=${p.name} latest=${p.latest}/></td>
         </tr>`;
     });
   }
@@ -153,17 +127,39 @@ function ProjectsCard({ projects, branchFor, runFor, onAdd }) {
         <span class="row-inline"><button id="add-project-btn" class="secondary" onClick=${onAdd}>+ Add project</button></span>
       </h2>
       <div class="table-wrap">
-        <table>
+        <table class="projects-table">
           <thead>
             <tr>
-              <th>Project</th><th>Branch</th><th>Draft</th><th>Ready</th><th>Running</th>
-              <th>Questions</th><th>Done</th><th>Aborted</th><th>Watcher</th><th>Run</th><th>Latest</th>
+              <th class="cell-project">Project</th><th class="cell-status">Status</th>
+              ${COUNT_COLUMNS.map(([key, icon]) => html`<th class="cell-count count-${key}" title=${key[0].toUpperCase() + key.slice(1)}>${icon}</th>`)}
+              <th class="cell-watcher">Watcher</th><th class="cell-latest">Latest</th>
             </tr>
           </thead>
           <tbody id="projects-body">${rows}</tbody>
         </table>
       </div>
     </div>`;
+}
+
+// Up/Down over the project links, then "+ Add project" (index.md "Keyboard"). Real focus on a DOM
+// link keyed by project name, so it survives a refetch; no wrap; Enter is the native activation.
+function onIndexKeyDown(/** @type {KeyboardEvent} */ e) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const target = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
+  if (target && (target.closest("input, select, textarea") || target.isContentEditable)) return;
+  if (document.querySelector("dialog[open]")) return;
+  const addBtn = document.getElementById("add-project-btn");
+  const stops = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".projects-table a.project-link")]);
+  if (addBtn) stops.push(addBtn);
+  if (!stops.length) return;
+  const at = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+  let next;
+  if (at < 0) next = e.key === "ArrowDown" ? 0 : stops.length - 1;
+  else next = e.key === "ArrowDown" ? at + 1 : at - 1;
+  if (next < 0 || next >= stops.length) return; // no wrap; let the page scroll as usual
+  e.preventDefault();
+  stops[next].focus();
 }
 
 // ---- Add project dialog ----
@@ -412,10 +408,14 @@ function Page({ state: s }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKey, setDialogKey] = useState(0);
   const openDialog = () => { setDialogKey(dialogKey + 1); setDialogOpen(true); };
+  useEffect(() => {
+    document.addEventListener("keydown", onIndexKeyDown);
+    return () => document.removeEventListener("keydown", onIndexKeyDown);
+  }, []);
   return html`
     <main>
       <${AttentionCard} projects=${s.projects} error=${s.loadError}/>
-      <${ProjectsCard} projects=${s.projects} branchFor=${s.branchFor} runFor=${s.runFor} onAdd=${openDialog}/>
+      <${ProjectsCard} projects=${s.projects} branchFor=${s.branchFor} onAdd=${openDialog}/>
     </main>
     <${AddProjectDialog} key=${dialogKey} open=${dialogOpen} onClose=${() => setDialogOpen(false)}/>`;
 }
@@ -434,7 +434,6 @@ Cockpit.live({
     { kind: "lane", refetch: loadSafely },
     { kind: "projects", refetch: loadSafely },
     { kind: "watch", refetch: loadSafely },
-    { kind: "run", refetch: loadSafely },
   ],
 });
 load().catch((err) => { state.loadError = err.message; rerender(); });

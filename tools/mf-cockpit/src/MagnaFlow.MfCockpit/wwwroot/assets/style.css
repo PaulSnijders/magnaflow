@@ -325,6 +325,7 @@ input[type="text"], textarea, select {
 .run-result.run-warning { color: var(--status-questions); }
 
 .run-log { margin-top: 0.5rem; max-height: 220px; }
+.run-log-info { margin-top: 0.5rem; font-size: 0.82rem; overflow-wrap: anywhere; }
 
 /* Summary top bar (ontwerp-v0.5.md item 2): one compact, muted, sticky row under the header. No
    card chrome — it must not compete with the page. */
@@ -686,3 +687,40 @@ a.btn { display: inline-block; text-decoration: none; }
 .file-list .file-meta { font-size: 0.85rem; white-space: nowrap; }
 .file-list .file-actions { flex-wrap: wrap; }
 .file-list .file-actions .btn, .file-list .file-actions button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
+
+/* index.html projects table (docs/specs/cockpit/index.md "Projects table"): fits a 600 px window
+   without horizontal scroll. Fixed layout, narrow centred count columns, every row two lines,
+   Project and Latest end in an ellipsis (the full text is in the title). Scoped to this table so
+   the project page's tables do not change. */
+.table-wrap table.projects-table { table-layout: fixed; width: 100%; min-width: 0; }
+.projects-table th, .projects-table td {
+  padding: 0.4rem 0.35rem;
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projects-table .cell-status { width: 6rem; }
+.projects-table .cell-count { width: 1.9rem; text-align: center; }
+.projects-table .cell-watcher { width: 4.9rem; }
+.projects-table td.cell-count { padding-top: 0.55rem; }
+.projects-table th.cell-count { font-size: 1.05rem; cursor: help; }
+.projects-table th.count-ready { font-size: 1.3rem; line-height: 1; }
+.projects-table th.count-draft { color: var(--status-draft); }
+.projects-table th.count-ready { color: var(--status-ready); }
+.projects-table th.count-running { color: var(--status-running); }
+.projects-table th.count-questions { color: var(--status-questions); }
+.projects-table th.count-done { color: var(--status-done); }
+.projects-table th.count-aborted { color: var(--status-aborted); }
+.projects-table .cell-project > a,
+.projects-table .cell-latest > a,
+.projects-table .cell-line2 {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projects-table .cell-line2 { font-size: 0.82rem; }
+.projects-table tr:focus-within td { background: rgba(255, 140, 26, 0.12); }
+.projects-table a.project-link:focus { outline: none; }
+.projects-table a.project-link:focus-visible { text-decoration: underline; }

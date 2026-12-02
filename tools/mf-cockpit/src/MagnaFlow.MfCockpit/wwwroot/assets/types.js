@@ -33,6 +33,7 @@
  * @property {boolean} watcherAlive
  * @property {CommandRef | null} running
  * @property {CommandRef | null} latest
+ * @property {string | null} indicator  the project's one status pill (index.md "Status"); null for an empty lane
  * @property {AttentionItem[]} attention
  */
 

@@ -83,7 +83,8 @@ public static class ProjectsEndpoints
         var latest = LatestOf(items);
         var running = RunningOf(items);
 
-        return new ProjectSummaryDto(project.Name, project.Path, exists, counts, attention, watch.LockPresent, latest, running);
+        return new ProjectSummaryDto(project.Name, project.Path, exists, counts, attention, watch.LockPresent, latest, running,
+            ProjectIndicator.Of(counts, latest));
     }
 
     /// <summary>The running command the item-2 top bar highlights (ontwerp-v0.5.md item 2): the

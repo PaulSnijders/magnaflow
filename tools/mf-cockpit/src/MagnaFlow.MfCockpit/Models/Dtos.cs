@@ -15,7 +15,8 @@ public sealed record ProjectSummaryDto(
     IReadOnlyList<AttentionItem> Attention,
     bool WatcherAlive,
     LatestCommand? Latest,
-    LatestCommand? Running);
+    LatestCommand? Running,
+    string? Indicator);
 
 /// <summary>GET /api/overview (docs/prompts/0010): the one request every project-scoped page makes
 /// for its shared chrome — chat gating, the switcher's project names, and this project's summary,

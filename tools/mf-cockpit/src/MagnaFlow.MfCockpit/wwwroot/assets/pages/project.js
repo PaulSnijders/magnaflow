@@ -3,9 +3,9 @@
 // server data lives in the one `state` object below; every loader keeps its endpoint and trigger,
 // assigns into `state` and calls rerender(). Pure UI state (expanded lists, open logs, unsaved
 // input, in-flight buttons) is useState inside the card that owns it, so a refetch never has to
-// carry it. Derived controls (Switch, Pull/Sync, Commit all, Promote, Run) are computed in render.
+// carry it. Derived controls (branch select, Pull/Sync, Commit all, Promote, Run) are computed in render.
 import {
-  html, render, useState, useEffect, SummaryBar, Breadcrumb, StatusPill, ctrlEnter,
+  html, render, useState, useEffect, useRef, SummaryBar, Breadcrumb, StatusPill, ctrlEnter,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
 
@@ -154,7 +154,9 @@ const ResultText = ({ /** @type {ResultLine | null} */ line, /** @type {string |
 
 // "Check now" (docs/prompts/0008 item 3, moved to the action row by 0012): one empty file, consumed
 // by the watcher within a second or so. Enabled only while a watcher runs.
-function CheckNow({ /** @type {WatchStatus | null} */ watch }) {
+// "New draft" (project.md "Action row") shows or hides the New draft command card.
+/** @param {{watch: WatchStatus | null, draftOpen: boolean, onToggleDraft: () => void}} props */
+function CheckNow({ watch, draftOpen, onToggleDraft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const click = async () => {
@@ -177,6 +179,8 @@ function CheckNow({ /** @type {WatchStatus | null} */ watch }) {
     <div class="action-row">
       <button id="watch-check-now" class="secondary" onClick=${click} disabled=${busy || !(watch && watch.running)}
         title="Write .magnaflow/mf-watch.wake — a running watcher polls now instead of finishing its backed-off sleep">Check now</button>
+      <button id="new-draft-toggle" class="secondary" aria-expanded=${draftOpen} onClick=${onToggleDraft}
+        title=${draftOpen ? "Hide the New draft command card" : "Show the New draft command card"}>New draft</button>
       <span id="check-now-error" class="muted">${error}</span>
     </div>`;
 }
@@ -184,13 +188,14 @@ function CheckNow({ /** @type {WatchStatus | null} */ watch }) {
 // ---- Run card ----
 
 // Combines mf-run's two independent status facts — tracked (running) and port_listening — into
-// the four card states (docs/prompts/0003).
+// the four card states (docs/prompts/0003). State words only: the PID and the stopped reason sit
+// on the log's info line (project.md "Run").
 function runState(/** @type {RunService} */ s) {
   const listening = s.portListening; // true | false | null (no url to probe)
   if (s.running) {
     return listening === false
-      ? { dot: "warning", text: "process up, port not answering" + (s.pid ? " (pid " + s.pid + ")" : "") }
-      : { dot: "running", text: "running" + (s.pid ? " (pid " + s.pid + ")" : "") };
+      ? { dot: "warning", text: "process up, port not answering" }
+      : { dot: "running", text: "running" };
   }
   return listening === true
     ? { dot: "running", text: "running (not started by mf-run)" }
@@ -254,7 +259,16 @@ function RunServiceRow({ svc, stable, head, laneRunning }) {
   };
 
   const proc = runState(svc);
-  const procText = proc.text + (svc.reason ? ` — ${svc.reason}` : "");
+  const procText = proc.text;
+  // The log's info line (project.md "Run"): what the row leaves out, from the run status in hand.
+  const info = /** @type {string[]} */ ([]);
+  if (svc.pid) info.push(`pid ${svc.pid}`);
+  if (svc.reason) info.push(svc.reason);
+  if (stable) {
+    const st = /** @type {StableService} */ (svc);
+    if (st.sha) info.push(`sha ${st.sha}` + (st.dirty ? " dirty" : ""));
+    if (head) info.push(`HEAD ${head.slice(0, 7)}`);
+  }
   const buttons = ["start", "stop", "restart"].map((action) => html`
     <button class="secondary run-btn" disabled=${busy === action} onClick=${() => act(action)}>${action[0].toUpperCase() + action.slice(1)}</button>`);
 
@@ -272,12 +286,11 @@ function RunServiceRow({ svc, stable, head, laneRunning }) {
       s.state
         ? html`<span class=${"pill " + (STABLE_STATE_PILL[s.state] || "unknown")}>${s.state}</span>`
         : html`<span class="muted">never promoted</span>`,
-      s.sha ? [" ", html`<code title=${s.sha}>${s.sha.slice(0, 7)}</code>`,
-        s.dirty ? [" ", html`<span class="pill aborted" title="published from a tree with uncommitted changes">dirty</span>`] : null] : null,
+      s.sha && s.dirty ? [" ", html`<span class="pill aborted" title="published from a tree with uncommitted changes">dirty</span>`] : null,
       s.sha && head && s.sha !== head
         ? [" ", html`<span class="pill questions" title=${`stable runs ${s.sha.slice(0, 7)}; HEAD is ${head.slice(0, 7)}`}>behind</span>`]
         : null,
-      s.at ? [" ", html`<span class="muted">${Cockpit.formatDate(s.at)}</span>`] : null,
+      s.at ? [" ", html`<span class="muted" title=${s.sha ? s.sha.slice(0, 7) : undefined}>${Cockpit.formatDate(s.at)}</span>`] : null,
     ];
     const href = s.link || (s.url ? Cockpit.displayUrl(s.url) : null);
     if (href) link = html`<a href=${href} title=${s.link ? "configured link" : "configured: " + s.url} target="_blank" rel="noopener noreferrer">${href}</a>`;
@@ -304,6 +317,7 @@ function RunServiceRow({ svc, stable, head, laneRunning }) {
         </span>
       </div>
       ${message}
+      ${expanded && info.length ? html`<div class="muted run-log-info">${info.join(" · ")}</div>` : null}
       <pre class="log-tail run-log" style=${expanded ? "" : "display:none;"}>${log}</pre>
       <${ResultText} line=${result}/>
     </div>`;
@@ -357,6 +371,13 @@ function RunCard({ /** @type {RunStatus | null} */ run, /** @type {string | null
 
 const LANE_VISIBLE = 10;
 
+// project.md "Lane": the newest 10, or more when needed to show every command above the newest
+// `done` one (its index in the newest-first list), so a pile of drafts is never cut off.
+function laneVisible(/** @type {LaneCommand[]} */ newestFirst) {
+  const newestDone = newestFirst.findIndex((c) => c.status === "done" && !c.malformed);
+  return Math.max(LANE_VISIBLE, newestDone);
+}
+
 function ReadyButton({ /** @type {string} */ id }) {
   const [busy, setBusy] = useState(false);
   const click = async () => {
@@ -372,7 +393,7 @@ function ReadyButton({ /** @type {string} */ id }) {
   return html`<button class="ready-btn secondary" disabled=${busy} onClick=${click}>Make ready</button>`;
 }
 
-// Newest-first, 10 at a time (docs/prompts/0008 item 1). The server's ordinal order is reversed at
+// Newest-first, at least 10 visible (docs/prompts/0008 item 1, widened by 0038). The server's ordinal order is reversed at
 // render time only — the *full* list is what the cue tracker sees. Reversing puts a follow-up
 // *above* its parent, so the marker is ↱ (shaft rising from the parent below).
 function LaneCard({ /** @type {LaneCommand[] | null} */ lane }) {
@@ -384,8 +405,9 @@ function LaneCard({ /** @type {LaneCommand[] | null} */ lane }) {
     rows = html`<tr><td colspan="7" class="muted">No commands yet.</td></tr>`;
   } else {
     const newestFirst = lane.slice().reverse();
-    const hidden = expanded ? 0 : Math.max(0, newestFirst.length - LANE_VISIBLE);
-    const shown = hidden ? newestFirst.slice(0, LANE_VISIBLE) : newestFirst;
+    const visible = laneVisible(newestFirst);
+    const hidden = expanded ? 0 : Math.max(0, newestFirst.length - visible);
+    const shown = hidden ? newestFirst.slice(0, visible) : newestFirst;
     rows = [
       shown.map((c) => html`
         <tr key=${c.id} class=${c.isFollowUp ? "followup-row" : ""}>
@@ -414,7 +436,11 @@ function LaneCard({ /** @type {LaneCommand[] | null} */ lane }) {
 
 // ---- New draft command ----
 
-function DraftCard() {
+// Hidden until "New draft" opens it (project.md "New draft command"); opening focuses the title,
+// a successful create closes it.
+function DraftCard({ /** @type {() => void} */ onCreated }) {
+  const titleRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+  useEffect(() => { titleRef.current?.focus(); }, []);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
@@ -425,6 +451,7 @@ function DraftCard() {
       await Cockpit.api(`${base}/commands`, JSON_POST({ title, body }));
       setTitle("");
       setBody("");
+      onCreated();
       await loadLane();
     } catch (err) {
       setError(/** @type {Error} */ (err).message);
@@ -441,7 +468,7 @@ function DraftCard() {
       <form id="draft-form" onSubmit=${submit}>
         <div class="field">
           <label for="draft-title">Title</label>
-          <input type="text" id="draft-title" required value=${title} onInput=${(/** @type {any} */ e) => setTitle(e.currentTarget.value)} onKeyDown=${onKey}/>
+          <input type="text" id="draft-title" ref=${titleRef} required value=${title} onInput=${(/** @type {any} */ e) => setTitle(e.currentTarget.value)} onKeyDown=${onKey}/>
         </div>
         <div class="field">
           <label for="draft-body">Body</label>
@@ -464,7 +491,9 @@ function DraftCard() {
  *   switchResult: ResultLine | null, laneRunning: boolean, watcherAlive: boolean, servicesRunning: boolean}} props
  */
 function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAlive, servicesRunning }) {
-  const [selected, setSelected] = useState(/** @type {string | null} */ (null));
+  // The branch a switch is in flight to: the select shows it until the reload lands, then the
+  // branch git reports again (a failed switch falls back to the branch git is actually on).
+  const [pending, setPending] = useState(/** @type {string | null} */ (null));
   const [switching, setSwitching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pulling, setPulling] = useState(/** @type {"Pull" | "Sync" | null} */ (null));
@@ -473,8 +502,6 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
   const [committing, setCommitting] = useState(false);
   const [commitError, setCommitError] = useState("");
 
-  // A reloaded branch list shows the current branch again, as the rebuilt <select> did.
-  useEffect(() => { setSelected(null); }, [branches]);
   // Every git load refills the message with the server's suggestion, as before.
   useEffect(() => { if (git && git.available) setMessage(git.defaultCommitMessage || ""); }, [git]);
   // Commit all re-enables only through the next git load (or on an error), as before.
@@ -484,7 +511,8 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
   const dirty = available && !!git?.dirty;
   const diverged = available && (git?.ahead ?? 0) > 0 && (git?.behind ?? 0) > 0;
   const branchList = branches ? branches.branches || [] : [];
-  const current = selected ?? (branches ? branches.current : null);
+  const actual = branches ? branches.current : null;
+  const current = pending ?? actual;
 
   const switchReason = dirty
     ? "the working tree is dirty — commit or discard first (\"Commit all\"), then switch"
@@ -506,9 +534,10 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
 
   // The server refuses a dirty tree, a running command and any branch outside the list it handed
   // out; git's own exit code and output are shown inline, never swallowed.
-  const doSwitch = async () => {
-    const branch = current;
-    if (!branch) return;
+  // Runs from the select's onChange (project.md "Git"): choosing the current branch does nothing.
+  const doSwitch = async (/** @type {string} */ branch) => {
+    if (!branch || branch === actual || switching || switchReason) return;
+    setPending(branch);
     setSwitching(true);
     state.switchResult = { text: `switching to ${branch}…`, cls: "run-result muted" };
     rerender();
@@ -531,7 +560,9 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
     } catch (err) {
       state.switchResult = { text: /** @type {Error} */ (err).message, cls: "run-result run-error" };
       rerender();
+      await Promise.all([loadGit(), loadBranches(false)]).catch(() => {});
     } finally {
+      setPending(null);
       setSwitching(false);
     }
   };
@@ -600,12 +631,17 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
       <h2>
         Git
         <span class="row-inline">
-          <select id="branch-select" title="Branches in this working copy" onChange=${(/** @type {any} */ e) => setSelected(e.currentTarget.value)}>
+          <select id="branch-select" value=${current ?? ""}
+            disabled=${switching || !!switchReason || branchList.length === 0}
+            title=${switchReason || (switching ? `switching to ${pending}…` : "Choose a branch to git switch to it — the lane lives on the branch, not on the project")}
+            onChange=${(/** @type {any} */ e) => {
+              const chosen = e.currentTarget.value;
+              // Show what git is on until the switch result says otherwise; doSwitch sets `pending`.
+              e.currentTarget.value = current ?? "";
+              doSwitch(chosen);
+            }}>
             ${branchList.map((b) => html`<option key=${b.name} value=${b.name} selected=${b.name === current}>${b.name}${b.remoteOnly ? " (remote)" : ""}</option>`)}
           </select>
-          <button id="branch-switch-btn" class="secondary" onClick=${doSwitch}
-            disabled=${switching || !!switchReason || branchList.length === 0}
-            title=${switchReason || "git switch <branch> — the lane lives on the branch, not on the project"}>Switch</button>
           <button id="branch-refresh-btn" class="secondary" onClick=${refresh} disabled=${refreshing}
             title="git fetch, then reload the list — the only control here that reaches the network. Needed to see a branch another machine pushed.">↻</button>
           <button id="git-pull-btn" class="secondary" onClick=${pull} disabled=${!!pulling || !!pullReason} title=${pullTitle}>${pullLabel}</button>
@@ -763,6 +799,8 @@ function ActionsCard({ /** @type {ActionsStatus | null} */ actions, /** @type {b
 // Card order is the reading order of the page: what is running, then the lane it is running from,
 // then the way to add to that lane, and only then git, the watcher and the actions.
 function Page({ state: s }) {
+  // Not persisted: every page load starts with the New draft card closed.
+  const [draftOpen, setDraftOpen] = useState(false);
   const laneRunning = !!(s.lane && s.lane.some((/** @type {LaneCommand} */ c) => c.status === "running"));
   const watcherAlive = !!(s.watch && s.watch.running);
   // Anything still up is a process of the *old* tree — the warning after a switch, nothing more.
@@ -771,10 +809,10 @@ function Page({ state: s }) {
   return html`
     <${SummaryBar} project=${project} projects=${s.projects} summary=${s.summary} live=${s.live}/>
     <main>
-      <${CheckNow} watch=${s.watch}/>
+      <${CheckNow} watch=${s.watch} draftOpen=${draftOpen} onToggleDraft=${() => setDraftOpen(!draftOpen)}/>
       <${RunCard} run=${s.run} error=${s.runError} laneRunning=${laneRunning}/>
       <${LaneCard} lane=${s.lane}/>
-      <${DraftCard}/>
+      ${draftOpen ? html`<${DraftCard} onCreated=${() => setDraftOpen(false)}/>` : null}
       <${GitCard} git=${s.git} gitError=${s.gitError} branches=${s.branches} switchResult=${s.switchResult}
         laneRunning=${laneRunning} watcherAlive=${watcherAlive} servicesRunning=${servicesRunning}/>
       <${WatchCard} watch=${s.watch}/>
