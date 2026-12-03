@@ -35,7 +35,14 @@ Checked in this order. Nothing is written or committed until all pass.
 ## The run
 
 1. **Claim**: write `status: running`, commit only the cmd file
-   (`mf-worker: <id> -> running`). No push.
+   (`mf-worker: <id> -> running`). No push. The claim is all or
+   nothing: when staging or the claim commit fails, the worker unstages
+   what it staged and writes the cmd file (and an rst a re-run deleted)
+   back to its exact earlier bytes, so the tree is as clean as it was
+   and the command is still `ready`. It then exits 4 with git's error
+   on stderr. mf-watch reports that as `<id>: error` and dispatches the
+   command again on its next poll. If the cleanup itself fails, stderr
+   says which files are left changed.
 2. **Plan phase**, still on the invoking branch, once per run. The agent
    gets the plan prompt and replies with its plan, which stays in the
    session. It writes a pln only when something needs a human. Open
