@@ -12,6 +12,8 @@ public interface IGitClient
     Task CheckoutAsync(string branch);
     Task CreateBranchAsync(string branch, string fromBase);
     Task StagePathAsync(string relativePath);
+    /// <summary>Takes the paths out of the index again (`git reset -q -- paths`); the working tree is untouched.</summary>
+    Task UnstagePathsAsync(IReadOnlyList<string> relativePaths);
     /// <summary>
     /// Stages bookkeeping evidence: a path the project does not have, or deliberately ignores,
     /// is quietly skipped instead of failing the run. Any other git failure still throws.
@@ -86,6 +88,9 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
 
     public async Task StagePathAsync(string relativePath) =>
         await GitAsync("add", "--", relativePath.Replace('\\', '/'));
+
+    public async Task UnstagePathsAsync(IReadOnlyList<string> relativePaths) =>
+        await GitAsync(["reset", "-q", "--", .. relativePaths.Select(p => p.Replace('\\', '/'))]);
 
     /// <summary>
     /// The two ways `git add` refuses a bookkeeping path are both the project's business, not a

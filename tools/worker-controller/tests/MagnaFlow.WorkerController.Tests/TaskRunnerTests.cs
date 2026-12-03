@@ -1199,4 +1199,123 @@ public class TaskRunnerTests : IDisposable
 
         Assert.DoesNotContain(_processes.ExecutableCalls, c => c.Arguments[0] == "promote");
     }
+
+    // --- The claim is all or nothing (worker-run.md "The run", step 1) ---
+
+    private const string ClaimMessage = "mf-worker: 0001-test -> running";
+    private const string CmdRelative = "docs/prompts/0001-cmd-test.md";
+    private const string RstRelative = "docs/prompts/0001-rst-test.md";
+
+    /// <summary>A cmd file with a BOM and a comment in its frontmatter: both must survive a rollback.</summary>
+    private (ScannedCommand Scanned, byte[] Bytes) WriteBomCmd(int attempts = 0)
+    {
+        var path = _project.WriteCmd("0001-test", TempProject.CmdMarkdown(attempts: attempts, maxAttempts: 3));
+        var bytes = (byte[])[0xEF, 0xBB, 0xBF, .. File.ReadAllBytes(path)];
+        File.WriteAllBytes(path, bytes);
+        return (PromptScanner.FindById(PromptScanner.Scan(_project.Root), "0001-test")!, bytes);
+    }
+
+    private Task<int> RunGuardedAsync(ScannedCommand scanned) =>
+        Commands.CommandInfrastructure.GuardEnvironmentAsync(() => CreateRunner().RunAsync(scanned, new AgentSessionState()));
+
+    [Fact]
+    public async Task FailedClaimCommit_LeavesTheCmdFileByteForByteAndReady()
+    {
+        _git.CommitFailure = m => m == ClaimMessage ? new GitException("git commit failed (exit 128): index.lock exists") : null;
+        var (scanned, before) = WriteBomCmd();
+
+        await Assert.ThrowsAsync<GitException>(() => CreateRunner().RunAsync(scanned, new AgentSessionState()));
+
+        Assert.Equal(before, File.ReadAllBytes(scanned.Cmd!.FilePath));
+        Assert.Equal(CmdStatus.Ready, CmdFile.Parse(scanned.Cmd.FilePath, scanned.Id).Cmd!.Status);
+        Assert.Empty(_git.Commits);
+        Assert.Contains($"unstage {CmdRelative}", _git.Operations);
+        Assert.Empty(_agent.Prompts);
+        Assert.Empty(_errors); // the cleanup worked: nothing extra to report
+    }
+
+    [Fact]
+    public async Task FailedClaimCommit_EndsWithExit4()
+    {
+        _git.CommitFailure = m => m == ClaimMessage ? new GitException("git commit failed (exit 128): index.lock exists") : null;
+        var (scanned, before) = WriteBomCmd();
+
+        var exit = await RunGuardedAsync(scanned);
+
+        Assert.Equal(ExitCodes.EnvironmentError, exit);
+        Assert.Equal(before, File.ReadAllBytes(scanned.Cmd!.FilePath));
+    }
+
+    [Fact]
+    public async Task FailedClaimStage_LeavesTheCmdFileByteForByteAndReady()
+    {
+        _git.StageObserver = path =>
+        {
+            if (path == CmdRelative)
+                throw new GitException("git add failed (exit 128): index.lock exists");
+        };
+        var (scanned, before) = WriteBomCmd();
+
+        var exit = await RunGuardedAsync(scanned);
+
+        Assert.Equal(ExitCodes.EnvironmentError, exit);
+        Assert.Equal(before, File.ReadAllBytes(scanned.Cmd!.FilePath));
+        Assert.Equal(CmdStatus.Ready, CmdFile.Parse(scanned.Cmd.FilePath, scanned.Id).Cmd!.Status);
+        Assert.Contains($"unstage {CmdRelative}", _git.Operations);
+        Assert.DoesNotContain(_git.Operations, o => o.StartsWith("commit"));
+    }
+
+    [Fact]
+    public async Task FailedReRunClaim_BringsTheRstBackAndKeepsAttempts()
+    {
+        _git.CommitFailure = m => m == ClaimMessage ? new GitException("git commit failed (exit 1): hook refused") : null;
+        var (scanned, before) = WriteBomCmd(attempts: 3);
+        var rstPath = _project.WriteRst("0001-test", "---\ntitle: old\n---\n\n# Report\n\nOLD REPORT\n");
+        var rstBefore = File.ReadAllBytes(rstPath);
+
+        // The unstage comes before the restore: at that moment the tree still holds the claim.
+        bool? rstPresentAtUnstage = null;
+        _git.UnstageObserver = _ => rstPresentAtUnstage = File.Exists(rstPath);
+
+        var exit = await RunGuardedAsync(scanned);
+
+        Assert.Equal(ExitCodes.EnvironmentError, exit);
+        Assert.Contains($"unstage {CmdRelative} {RstRelative}", _git.Operations);
+        Assert.False(rstPresentAtUnstage);
+        Assert.Equal(rstBefore, File.ReadAllBytes(rstPath));
+        Assert.Equal(before, File.ReadAllBytes(scanned.Cmd!.FilePath));
+        var cmd = CmdFile.Parse(scanned.Cmd.FilePath, scanned.Id).Cmd!;
+        Assert.Equal(3, cmd.Attempts);
+        Assert.Equal(CmdStatus.Ready, cmd.Status);
+    }
+
+    [Fact]
+    public async Task FailedUnstage_StillRestoresAndNamesTheFilesLeftChanged()
+    {
+        _git.CommitFailure = m => m == ClaimMessage ? new GitException("git commit failed (exit 128): index.lock exists") : null;
+        _git.UnstageFailure = new GitException("git reset failed (exit 128): index.lock exists");
+        var (scanned, before) = WriteBomCmd(attempts: 3);
+        _project.WriteRst("0001-test", "old report\n");
+
+        var exit = await RunGuardedAsync(scanned);
+
+        Assert.Equal(ExitCodes.EnvironmentError, exit);
+        Assert.Equal(before, File.ReadAllBytes(scanned.Cmd!.FilePath));
+        var line = Assert.Single(_errors);
+        Assert.Contains(CmdRelative, line);
+        Assert.Contains(RstRelative, line);
+    }
+
+    [Fact]
+    public async Task GitFailureAfterTheClaim_StillLeavesTheCommandCommittedAsRunning()
+    {
+        // Only the claim rolls back; a later failure is the "Lost terminal commit" edge, unchanged.
+        _git.CommitFailure = m => m == ClaimMessage ? null : new GitException("git commit failed (exit 128): disk full");
+        var scanned = WriteAndScan(TempProject.CmdMarkdown());
+
+        await RunGuardedAsync(scanned);
+
+        Assert.Contains(_git.Commits, c => c.Message == ClaimMessage);
+        Assert.DoesNotContain(_git.Operations, o => o.StartsWith("unstage"));
+    }
 }

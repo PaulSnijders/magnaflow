@@ -37,6 +37,24 @@ public class GitClientTests : IDisposable
     }
 
     [Fact]
+    public async Task UnstagePathsAsync_unstages_a_change_and_a_deletion_leaving_the_tree_alone()
+    {
+        // The failed-claim rollback: the cmd file's edit and a re-run's rst deletion leave the index.
+        var cmd = _project.WriteCmd("0001-test", "ready\n");
+        var rst = _project.WriteRst("0001-test", "old\n");
+        Run("add", "-A");
+        Run("commit", "--quiet", "-m", "seed");
+        File.WriteAllText(cmd, "running\n");
+        File.Delete(rst);
+        Run("add", "--", "docs/prompts/0001-cmd-test.md", "docs/prompts/0001-rst-test.md");
+
+        await _git.UnstagePathsAsync(["docs/prompts/0001-cmd-test.md", "docs/prompts/0001-rst-test.md"]);
+
+        Assert.Equal("", StagedPaths().Trim());
+        Assert.Equal("running\n", File.ReadAllText(cmd));
+    }
+
+    [Fact]
     public async Task StageIfPresentAsync_stages_a_tracked_evidence_folder_normally()
     {
         _project.WriteSessionEvidence("0001-test", "sess-1");

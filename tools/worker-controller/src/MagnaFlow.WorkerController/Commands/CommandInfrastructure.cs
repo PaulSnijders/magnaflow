@@ -71,7 +71,8 @@ internal static class CommandInfrastructure
         return new TaskRunner(config, git, agent, processes, projectRoot, Info, Error);
     }
 
-    /// <summary>Git failures mid-run leave the committed running state behind by design (spec: stuck-running edge case).</summary>
+    /// <summary>Git failures mid-run leave the committed running state behind by design (spec: stuck-running edge case);
+    /// a failed claim has already rolled itself back, so the command is still ready (worker-run.md step 1).</summary>
     public static async Task<int> GuardEnvironmentAsync(Func<Task<int>> action)
     {
         try

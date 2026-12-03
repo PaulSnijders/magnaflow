@@ -181,8 +181,27 @@ public sealed class FakeGitClient : IGitClient
 
     public Task<bool> HasStagedChangesAsync() => Task.FromResult(StagedWorkChanges);
 
+    /// <summary>Lets a test fail a commit: return an exception for the message to have it thrown.</summary>
+    public Func<string, GitException?>? CommitFailure;
+
+    /// <summary>Called at UnstagePathsAsync time — lets tests see the working tree at that moment.</summary>
+    public Action<IReadOnlyList<string>>? UnstageObserver;
+    public GitException? UnstageFailure;
+
+    public Task UnstagePathsAsync(IReadOnlyList<string> relativePaths)
+    {
+        Operations.Add($"unstage {string.Join(' ', relativePaths)}");
+        UnstageObserver?.Invoke(relativePaths);
+        if (UnstageFailure is not null)
+            throw UnstageFailure;
+        _staged.RemoveAll(relativePaths.Contains);
+        return Task.CompletedTask;
+    }
+
     public Task CommitAsync(string message)
     {
+        if (CommitFailure?.Invoke(message) is { } failure)
+            throw failure;
         Operations.Add($"commit {message}");
         Head = $"c{++_commits}";
         Commits.Add((message, [.. _staged]));

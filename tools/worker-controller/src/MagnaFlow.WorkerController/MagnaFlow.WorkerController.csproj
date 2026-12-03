@@ -13,4 +13,9 @@
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lets tests prove the exit code the CLI maps a GitException to (CommandInfrastructure). -->
+    <InternalsVisibleTo Include="MagnaFlow.WorkerController.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -1,7 +1,8 @@
 ---
 title: "Worker: a failed claim commit leaves the tree clean and the command ready"
-status: ready
+status: done
 created: 2026-12-03
+attempts: 1
 ---
 
 ## Context

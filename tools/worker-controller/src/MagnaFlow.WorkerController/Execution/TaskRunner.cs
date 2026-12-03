@@ -173,19 +173,34 @@ public sealed class TaskRunner(
         var attemptsUsed = rerun ? 0 : cmd.Attempts;
 
         info($"[{cmd.Id}] {cmd.Title} — starting");
-        cmd.WriteStatus(CmdStatus.Running);
-        if (rerun)
+
+        // The claim is all or nothing (worker-run.md "The run", step 1): keep the exact bytes it
+        // is about to change, so a failed stage or commit can put the tree back as it was and the
+        // command stays `ready` — an uncommitted `running` would block every later pull.
+        var cmdBytesBefore = File.ReadAllBytes(cmd.FilePath);
+        var rstBytesBefore = rerun && File.Exists(cmd.RstPath) ? File.ReadAllBytes(cmd.RstPath) : null;
+        try
         {
-            info($"[{cmd.Id}] re-run after an earlier abort: attempts reset ({cmd.Attempts}/{maxAttempts} were used)");
-            cmd.WriteAttempts(0);
+            cmd.WriteStatus(CmdStatus.Running);
+            if (rerun)
+            {
+                info($"[{cmd.Id}] re-run after an earlier abort: attempts reset ({cmd.Attempts}/{maxAttempts} were used)");
+                cmd.WriteAttempts(0);
+            }
+            await git.StagePathAsync(cmdPathRelative);
+            if (rstBytesBefore is not null)
+            {
+                File.Delete(cmd.RstPath);
+                await git.StagePathAsync(RelPath(cmd.RstPath)); // stages the deletion in the claim commit
+            }
+            await git.CommitAsync($"mf-worker: {cmd.Id} -> running");
         }
-        await git.StagePathAsync(cmdPathRelative);
-        if (rerun && File.Exists(cmd.RstPath))
+        catch (GitException)
         {
-            File.Delete(cmd.RstPath);
-            await git.StagePathAsync(RelPath(cmd.RstPath)); // stages the deletion in the claim commit
+            await RollBackClaimAsync(cmd, cmdPathRelative, cmdBytesBefore,
+                rstBytesBefore is null ? null : RelPath(cmd.RstPath), rstBytesBefore);
+            throw; // CommandInfrastructure prints git's message and exits 4
         }
-        await git.CommitAsync($"mf-worker: {cmd.Id} -> running");
 
         // A branchless run lands as a single commit: this claim commit is amended at the end to
         // carry the work as well (tools/mf-spec/system.md "Branches"). Remember what it was, so the
@@ -564,6 +579,38 @@ public sealed class TaskRunner(
         }
 
         return isDone ? ExitCodes.Success : ExitCodes.TaskFailed;
+    }
+
+    /// <summary>
+    /// Undoes a failed claim: unstage first, then put the kept bytes back (cmd file, and an rst a
+    /// re-run deleted). Each step is tried even if the other fails; if either fails, one stderr
+    /// line names the files left changed. Never throws — the caller rethrows git's own error.
+    /// </summary>
+    private async Task RollBackClaimAsync(
+        CmdFile cmd, string cmdPathRelative, byte[] cmdBytes, string? rstPathRelative, byte[]? rstBytes)
+    {
+        var cleanedUp = true;
+        try
+        {
+            await git.UnstagePathsAsync(rstPathRelative is null ? [cmdPathRelative] : [cmdPathRelative, rstPathRelative]);
+        }
+        catch (Exception)
+        {
+            cleanedUp = false;
+        }
+        try
+        {
+            File.WriteAllBytes(cmd.FilePath, cmdBytes);
+            if (rstBytes is not null)
+                File.WriteAllBytes(cmd.RstPath, rstBytes);
+        }
+        catch (Exception)
+        {
+            cleanedUp = false;
+        }
+        if (!cleanedUp)
+            error($"[{cmd.Id}] claim failed and could not be fully undone; files left changed: {cmdPathRelative}"
+                  + (rstPathRelative is null ? "" : $", {rstPathRelative}"));
     }
 
     /// <summary>
