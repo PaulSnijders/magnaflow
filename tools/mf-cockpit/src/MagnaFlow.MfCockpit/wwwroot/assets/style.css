@@ -731,3 +731,12 @@ a.btn { display: inline-block; text-decoration: none; }
 .projects-table tr:focus-within td { background: rgba(255, 140, 26, 0.12); }
 .projects-table a.project-link:focus { outline: none; }
 .projects-table a.project-link:focus-visible { text-decoration: underline; }
+/* Below 700 px (index.md "Projects table"): only Project, Status and Latest, so a 360 px phone
+   fits. Hidden cells generate no box, so Latest moves into the third column; Project keeps a
+   fixed share and Latest takes the rest. From 700 px up the rules above apply unchanged. */
+@media (max-width: 699px) {
+  .projects-table .cell-count,
+  .projects-table .cell-watcher { display: none; }
+  .projects-table .cell-status { width: 5.5rem; }
+  .projects-table .cell-project { width: 40%; }
+}

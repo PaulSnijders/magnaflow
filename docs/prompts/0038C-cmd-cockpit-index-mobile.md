@@ -1,7 +1,8 @@
 ---
 title: "Cockpit: index on a phone shows Project, Status and Latest only"
-status: ready
+status: done
 created: 2026-12-03
+attempts: 1
 ---
 
 ## Context
