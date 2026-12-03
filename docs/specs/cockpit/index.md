@@ -30,9 +30,13 @@ Aborted, Watcher, Latest. Rows follow registry order (config order,
 then projects added since startup). A registered project whose path is
 missing stays listed, marked "(path missing)", with empty counts.
 
-The table is built to fit a narrow window: at 600 px wide it needs no
-horizontal scroll. Every row is two lines; text that does not fit its
-column ends in `…`, with the full text in the `title`.
+The table is built to fit a narrow window. Below 700 px wide it shows
+only Project, Status and Latest (the counts and Watcher are hidden),
+so it fits a 360 px phone without horizontal scroll; from 700 px up it
+shows every column, without horizontal scroll. Project and Latest
+always keep a readable share of the width, never collapse to nothing.
+Every row is two lines; text that does not fit its column ends in `…`,
+with the full text in the `title`.
 
 The table renders from `GET /api/projects`, which is git-free and
 mf-run-free (file I/O only), so it is fast on any tree. The branch is
