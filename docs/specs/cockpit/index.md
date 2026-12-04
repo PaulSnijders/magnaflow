@@ -107,6 +107,12 @@ Shift or Meta is left to the browser.
   scrolled into view clear of the sticky header and summary bar.
 - Focus survives a live refetch (see [page rendering](#page-rendering)).
 
+One shared module, `assets/keynav.js`, implements this for every page
+(each page module imports it). Rows are found from markup: the nearest
+`[data-nav-row]`, `<tr>` or `<li>` around a control; `data-nav-late`
+moves a row after the other rows of its card; `data-nav-skip` (on the
+rendered markdown) hides controls from the arrows.
+
 On this page the rows are the attention items, the project rows
 (first the project link, then the Latest id) and "+ Add project",
 which counts as the last row of the projects card, after the projects.

@@ -4,6 +4,7 @@
 // every link here is a full page load, so the page has no UI state of its own.
 import { html, render, useLayoutEffect, SummaryBar, Markdown, startProjectChrome } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").SpecsResult} SpecsResult */
 /** @typedef {import("../types.js").SpecsEntry} SpecsEntry */
@@ -120,7 +121,7 @@ function Page({ state: s }) {
     <${SummaryBar} project=${project} projects=${s.projects} summary=${s.summary} live=${s.live}/>
     <main>
       <div class="card">
-        <h2 id="breadcrumbs"><${Crumbs}/></h2>
+        <h2 id="breadcrumbs" data-nav-row><${Crumbs}/></h2>
         <${View} result=${s.result} error=${s.error}/>
       </div>
     </main>`;

@@ -6,6 +6,7 @@
 // same endpoint as everywhere else.
 import { html, render, useRef, Breadcrumb, LiveBadge, Markdown, ctrlEnter } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").ChatFrame} ChatFrame */
 /** @typedef {import("../types.js").CreatedCommand} CreatedCommand */
@@ -177,7 +178,7 @@ function ChatForm({ sending, canEscalate }) {
     if (form) /** @type {HTMLFormElement} */ (form).requestSubmit();
   });
   return html`
-    <form id="chat-form" class="row" onSubmit=${onSubmit}>
+    <form id="chat-form" class="row" data-nav-row onSubmit=${onSubmit}>
       <textarea id="chat-input" rows="2" placeholder="Ask about this project…" required
         ref=${inputRef} onKeyDown=${onKeyDown}></textarea>
       <div>

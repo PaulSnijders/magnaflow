@@ -7,6 +7,7 @@ import {
   html, render, useState, SummaryBar, StatusPill, Markdown, Frontmatter, LogView, ctrlEnter, startProjectChrome,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").CommandDetail} CommandDetail */
 /** @typedef {import("../types.js").LaneFile} LaneFile */

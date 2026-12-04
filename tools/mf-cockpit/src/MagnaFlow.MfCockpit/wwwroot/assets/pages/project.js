@@ -8,6 +8,7 @@ import {
   html, render, useState, useEffect, useRef, SummaryBar, Breadcrumb, StatusPill, ctrlEnter,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").LaneCommand} LaneCommand */
 /** @typedef {import("../types.js").GitInfo} GitInfo */
@@ -176,7 +177,7 @@ function CheckNow({ watch, draftOpen, onToggleDraft }) {
     }
   };
   return html`
-    <div class="action-row">
+    <div class="action-row" data-nav-row>
       <button id="watch-check-now" class="secondary" onClick=${click} disabled=${busy || !(watch && watch.running)}
         title="Write .magnaflow/mf-watch.wake — a running watcher polls now instead of finishing its backed-off sleep">Check now</button>
       <button id="new-draft-toggle" class="secondary" aria-expanded=${draftOpen} onClick=${onToggleDraft}
@@ -304,7 +305,7 @@ function RunServiceRow({ svc, stable, head, laneRunning }) {
 
   return html`
     <div class="run-service" data-service=${svc.name}>
-      <div class="run-service-header">
+      <div class="run-service-header" data-nav-row>
         <span class=${"run-dot " + proc.dot} title=${procText}></span>
         <strong>${svc.name}</strong>
         <span class="muted">${procText}</span>
@@ -352,7 +353,7 @@ function RunCard({ /** @type {RunStatus | null} */ run, /** @type {string | null
     <div class="card" id="run-card">
       <h2>
         Run
-        <span class="row-inline">
+        <span class="row-inline" data-nav-row>
           <button id="run-start-all" class="secondary" style=${hasServices ? "" : "display:none;"} disabled=${busy === "start"} onClick=${() => runAll("start")}>Start all</button>
           <button id="run-stop-all" class="secondary" style=${hasServices ? "" : "display:none;"} disabled=${busy === "stop"} onClick=${() => runAll("stop")}>Stop all</button>
         </span>
@@ -630,7 +631,7 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
     <div class="card">
       <h2>
         Git
-        <span class="row-inline">
+        <span class="row-inline" data-nav-row>
           <select id="branch-select" value=${current ?? ""}
             disabled=${switching || !!switchReason || branchList.length === 0}
             title=${switchReason || (switching ? `switching to ${pending}…` : "Choose a branch to git switch to it — the lane lives on the branch, not on the project")}
@@ -650,7 +651,7 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
       <div id="git-info" class="muted">${info}</div>
       <${ResultText} id="switch-result" line=${switchResult}/>
       <${ResultText} id="pull-result" line=${pullResult}/>
-      <form id="commit-all-form" class="row" style="margin-top:0.75rem;" onSubmit=${commit}>
+      <form id="commit-all-form" class="row" data-nav-row style="margin-top:0.75rem;" onSubmit=${commit}>
         <input type="text" id="commit-message" placeholder="commit message" required value=${message}
           onInput=${(/** @type {any} */ e) => setMessage(e.currentTarget.value)} onKeyDown=${commitKey}/>
         <button type="submit" id="commit-all-btn" disabled=${committing || !dirty} title="Commit everything and push (Ctrl+Enter)">Commit all</button>
@@ -692,7 +693,7 @@ function WatchCard({ /** @type {WatchStatus | null} */ watch }) {
     <div class="card">
       <h2>
         Watcher
-        <span class="row-inline">
+        <span class="row-inline" data-nav-row>
           <button id="watch-toggle" class="secondary" disabled=${busy} onClick=${toggle}>${watch ? (watch.running ? "Stop" : "Start") : "…"}</button>
         </span>
       </h2>

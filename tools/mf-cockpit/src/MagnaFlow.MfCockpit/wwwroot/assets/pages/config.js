@@ -6,6 +6,7 @@
 // is dirty; it shows the "changed on disk" note instead.
 import { html, render, useState, SummaryBar, ctrlEnter, startProjectChrome } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").ProjectConfig} ProjectConfig */
 /** @typedef {import("../types.js").ConfigSummary} ConfigSummary */
@@ -205,7 +206,7 @@ function EditorCard({ s }) {
     <div class="card">
       <h2>.magnaflow/config.yml</h2>
       <div id="config-warnings" class="muted">${s.warnings}</div>
-      ${s.diskNote ? html`<div id="config-disk-note" class="muted">
+      ${s.diskNote ? html`<div id="config-disk-note" class="muted" data-nav-row>
         config.yml changed on disk — your unsaved edits are kept. Reload to discard them, or Overwrite
         to save them over the version on disk.
         <button type="button" id="config-reload-btn" class="secondary" onClick=${() => loadConfig()}>Reload</button>

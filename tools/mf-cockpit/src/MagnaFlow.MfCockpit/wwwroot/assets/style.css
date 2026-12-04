@@ -65,6 +65,19 @@ pre code { background: none; padding: 0; overflow-wrap: normal; }
    just below the sticky summary bar instead of behind it. */
 :is(h1, h2, h3, h4, h5, h6)[id], a[id] { scroll-margin-top: calc(var(--summary-bar-h) + 0.5rem); }
 
+/* Keyboard focus (index.md#keyboard, assets/keynav.js): one accent ring on any control reached by
+   keyboard, and a tint on its row. :focus-visible keeps both off for mouse clicks. The scroll
+   margin keeps a focused control clear of the sticky summary bar (a margin on the controls, not
+   scroll-padding on html, so it does not add to the heading anchors' own margin above). */
+:is(a, button, select, input, textarea, summary, [tabindex]) { scroll-margin-top: calc(var(--summary-bar-h) + 0.5rem); }
+:is(a, button, select, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--lava-bright);
+  outline-offset: 2px;
+}
+tr:has(:focus-visible) > td,
+li:has(:focus-visible),
+[data-nav-row]:has(:focus-visible) { background: rgba(255, 140, 26, 0.12); }
+
 header.cockpit-header {
   background: var(--bg-raised) url("magnaflow-banner-wide.png") center/cover no-repeat;
   border-bottom: 1px solid var(--border);
@@ -728,9 +741,6 @@ a.btn { display: inline-block; text-decoration: none; }
   white-space: nowrap;
 }
 .projects-table .cell-line2 { font-size: 0.82rem; }
-.projects-table tr:focus-within td { background: rgba(255, 140, 26, 0.12); }
-.projects-table a.project-link:focus { outline: none; }
-.projects-table a.project-link:focus-visible { text-decoration: underline; }
 /* Below 700 px (index.md "Projects table"): only Project, Status and Latest, so a 360 px phone
    fits. Hidden cells generate no box, so Latest moves into the third column; Project keeps a
    fixed share and Latest takes the rest. From 700 px up the rules above apply unchanged. */

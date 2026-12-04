@@ -1,7 +1,8 @@
 ---
 title: "Cockpit: arrow-key navigation on every page"
-status: ready
+status: done
 created: 2026-12-04
+attempts: 1
 ---
 
 ## Context

@@ -6,6 +6,7 @@
 // highlight and a row's in-flight Delete are UI state in the Files card.
 import { html, render, useState, useRef, SummaryBar, ctrlEnter, startProjectChrome } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").Scratchpad} Scratchpad */
 /** @typedef {import("../types.js").ScratchpadSaveResult} ScratchpadSaveResult */
@@ -316,7 +317,7 @@ function FilesCard({ files, error, uploads }) {
       onDragEnter=${onDragEnter} onDragOver=${onDragOver} onDragLeave=${onDragLeave} onDrop=${onDrop}>
       <h2>
         Files
-        ${" "}<span class="row-inline">
+        ${" "}<span class="row-inline" data-nav-row>
           <button type="button" id="files-upload" onClick=${() => input.current && input.current.click()}>Upload</button>
           <button type="button" class="secondary" id="files-refresh" onClick=${() => loadFiles()}>Refresh</button>
         </span>

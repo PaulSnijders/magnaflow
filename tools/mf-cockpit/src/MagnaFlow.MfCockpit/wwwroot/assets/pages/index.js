@@ -6,6 +6,7 @@ import {
   html, render, useState, useEffect, useLayoutEffect, useRef, StatusPill, LiveBadge, SoundToggle, Dialog, ctrlEnter,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
+import "../keynav.js";
 
 /** @typedef {import("../types.js").ProjectSummary} ProjectSummary */
 /** @typedef {import("../types.js").LiveState} LiveState */
@@ -130,7 +131,7 @@ function ProjectsCard({ projects, branchFor, onAdd }) {
     <div class="card">
       <h2>
         Projects
-        <span class="row-inline"><button id="add-project-btn" class="secondary" onClick=${onAdd}>+ Add project</button></span>
+        <span class="row-inline" data-nav-row data-nav-late><button id="add-project-btn" class="secondary" onClick=${onAdd}>+ Add project</button></span>
       </h2>
       <div class="table-wrap">
         <table class="projects-table">
@@ -145,27 +146,6 @@ function ProjectsCard({ projects, branchFor, onAdd }) {
         </table>
       </div>
     </div>`;
-}
-
-// Up/Down over the project links, then "+ Add project" (index.md "Keyboard"). Real focus on a DOM
-// link keyed by project name, so it survives a refetch; no wrap; Enter is the native activation.
-function onIndexKeyDown(/** @type {KeyboardEvent} */ e) {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  const target = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
-  if (target && (target.closest("input, select, textarea") || target.isContentEditable)) return;
-  if (document.querySelector("dialog[open]")) return;
-  const addBtn = document.getElementById("add-project-btn");
-  const stops = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".projects-table a.project-link")]);
-  if (addBtn) stops.push(addBtn);
-  if (!stops.length) return;
-  const at = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
-  let next;
-  if (at < 0) next = e.key === "ArrowDown" ? 0 : stops.length - 1;
-  else next = e.key === "ArrowDown" ? at + 1 : at - 1;
-  if (next < 0 || next >= stops.length) return; // no wrap; let the page scroll as usual
-  e.preventDefault();
-  stops[next].focus();
 }
 
 // ---- Add project dialog ----
@@ -239,14 +219,14 @@ function PathPicker({ path, setPath, name, setName, onKeyDown, submit }) {
   return html`
     <div class="field">
       <label for="existing-path">Path</label>
-      <div class="browse-path-row">
+      <div class="browse-path-row" data-nav-row>
         <input type="text" id="existing-path" ref=${pathRef} placeholder="absolute, or relative to new_project.root"
           value=${path} onInput=${(/** @type {any} */ e) => setPath(e.currentTarget.value)} onKeyDown=${onKeyDown}/>
         <button type="button" id="browse-toggle" class="secondary" aria-expanded=${String(open)} aria-controls="browse-panel" onClick=${toggle}>Browse…</button>
       </div>
       <div id="browse-panel" class="browse-panel" style=${open ? "" : "display:none;"} onKeyDown=${panelKey}>
         <div id="browse-current" class="browse-current">${listing ? listing.path : "-"}</div>
-        <div class="browse-toolbar">
+        <div class="browse-toolbar" data-nav-row>
           <button type="button" id="browse-up" class="secondary browse-small" disabled=${!(listing && listing.parent)}
             onClick=${() => listing && listing.parent && browseTo(listing.parent)}>Up</button>
           <span id="browse-roots" class="browse-roots">${listing ? listing.roots.map((r) => html`
@@ -364,7 +344,7 @@ function AddProjectDialog({ open, onClose }) {
           <button type="button" id="add-project-close" class="icon-btn" aria-label="Close" onClick=${onClose}>×</button>
         </div>
 
-        <div class="segmented" role="tablist">
+        <div class="segmented" role="tablist" data-nav-row>
           ${tabBtn("existing", "Existing")}
           ${tabBtn("new", "New")}
         </div>
@@ -400,7 +380,7 @@ function AddProjectDialog({ open, onClose }) {
         <div id="add-project-warnings" class="muted" style=${warnings ? "" : "display:none;"}>${warnings
           ? [warnings.lead, html`<ul>${warnings.items.map((w) => html`<li>${w}</li>`)}</ul>`]
           : null}</div>
-        <div class="dialog-footer">
+        <div class="dialog-footer" data-nav-row>
           <button type="button" id="add-project-cancel" class="secondary" onClick=${onClose}>Cancel</button>
           <button type="submit" id="add-project-submit" title="Ctrl+Enter to add" disabled=${submitting}>${added ? "Open project" : "Add project"}</button>
         </div>
@@ -414,10 +394,6 @@ function Page({ state: s }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogKey, setDialogKey] = useState(0);
   const openDialog = () => { setDialogKey(dialogKey + 1); setDialogOpen(true); };
-  useEffect(() => {
-    document.addEventListener("keydown", onIndexKeyDown);
-    return () => document.removeEventListener("keydown", onIndexKeyDown);
-  }, []);
   return html`
     <main>
       <${AttentionCard} projects=${s.projects} error=${s.loadError}/>

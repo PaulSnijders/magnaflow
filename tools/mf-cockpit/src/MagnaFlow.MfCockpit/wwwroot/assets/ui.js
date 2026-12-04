@@ -116,7 +116,7 @@ export function Markdown({ source, opts, project, class: cls, id }) {
   useLayoutEffect(() => {
     if (project && ref.current) Cockpit.rewriteLaneLinks(ref.current, project);
   }, [rendered, project]);
-  return html`<div ref=${ref} class=${cls} id=${id} dangerouslySetInnerHTML=${{ __html: rendered }}></div>`;
+  return html`<div ref=${ref} class=${cls} id=${id} data-nav-skip dangerouslySetInnerHTML=${{ __html: rendered }}></div>`;
 }
 
 /**
@@ -190,7 +190,7 @@ export function SummaryBar({ project, projects, summary, live }) {
   }
 
   return html`
-    <div class="summary-bar" ref=${ref}>
+    <div class="summary-bar" data-nav-row ref=${ref}>
       <select class="sb-switcher" title="Switch project" onChange=${onSwitch}>
         <option value="">Overview…</option>
         ${projects.map((name) => html`<option value=${name} selected=${name === project}>${name}</option>`)}
@@ -211,13 +211,28 @@ export function SummaryBar({ project, projects, summary, live }) {
  */
 export function Dialog({ open, onClose, id, children }) {
   const ref = useRef(/** @type {HTMLDialogElement | null} */ (null));
+  // The control that opened the dialog; focus goes back to it on close (index.md#keyboard).
+  const opener = useRef(/** @type {HTMLElement | null} */ (null));
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    else if (!open && d.open) d.close();
+    if (open && !d.open) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      d.showModal();
+    } else if (!open && d.open) d.close();
   }, [open]);
-  return html`<dialog ref=${ref} id=${id} onClose=${onClose}>${children}</dialog>`;
+  const handleClose = () => {
+    onClose();
+    const back = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => {
+      const d = ref.current;
+      const at = document.activeElement;
+      const lost = !at || at === document.body || (!!d && d.contains(at));
+      if (lost && back && back.isConnected) back.focus();
+    });
+  };
+  return html`<dialog ref=${ref} id=${id} onClose=${handleClose}>${children}</dialog>`;
 }
 
 /**

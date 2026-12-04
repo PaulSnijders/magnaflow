@@ -32,6 +32,7 @@ public class StaticFilesCacheTests : IDisposable
     [InlineData("/assets/style.css")]
     [InlineData("/assets/vendor/preact-htm.js")]
     [InlineData("/assets/ui.js")]
+    [InlineData("/assets/keynav.js")]
     [InlineData("/assets/pages/project.js")]
     [InlineData("/assets/pages/specs.js")]
     [InlineData("/assets/pages/command.js")]
