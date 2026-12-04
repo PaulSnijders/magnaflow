@@ -1,6 +1,6 @@
 ---
 title: "Cockpit: arrow-key navigation on every page"
-status: draft
+status: ready
 created: 2026-12-04
 ---
 
