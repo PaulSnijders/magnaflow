@@ -87,6 +87,9 @@ are open and vendor-neutral, readable without MagnaFlow.
   `wwwroot/assets/vendor/`: no npm, no build step, no CDN. Every page
   stays its own HTML file (no SPA). The logo and banner are build-time
   links from `assets/`. Why: decisions/0022-cockpit-preact-htm.md
+- **Cockpit keyboard**: every page is usable from the keyboard alone,
+  arrows to move and Enter or Space to act, by one shared model:
+  [cockpit keyboard](../cockpit/index.md#keyboard).
 
 ## Technology
 

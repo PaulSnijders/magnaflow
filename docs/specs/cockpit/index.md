@@ -66,16 +66,50 @@ shows `?`.
 mf-run is not queried by this page; the services live on the project
 page's Run card.
 
-## Keyboard
+## Keyboard {#keyboard}
 
-Up and Down move a highlight through the project rows and then "+ Add
-project", in that order, without wrapping. The first Down highlights
-the first row; the first Up highlights "+ Add project". Enter opens the
-highlighted row's project page, or the Add project dialog. The
-highlight is real focus on the row's project link (or the button), so
-Tab and the mouse keep working, and it survives a live refetch. The
-keys do nothing while an input, select or textarea has focus or the
-dialog is open.
+This holds for every cockpit page: whatever the mouse can do, the
+keyboard can do, and the arrow keys are the main way around. Tab and
+Shift+Tab keep the browser's own order; an arrow with Ctrl, Alt,
+Shift or Meta is left to the browser.
+
+- **Rows.** A page is a column of rows in reading order. Controls
+  that sit side by side on one line form one row: a table row, a list
+  item, the header nav, the summary bar, a card's header buttons, a
+  field with its button. Any other control is a row of its own. A
+  control is a link, button, select, text field or `<summary>` that is
+  visible and enabled. Links inside rendered markdown are not rows
+  (Tab still reaches them), so a report full of links reads as text.
+- **Up / Down** focus the first control of the previous / next row,
+  without wrapping. With nothing focused, Down focuses the first row
+  in view below the header and summary bar, Up the last; with no row
+  in view the keys scroll the page as usual, so reading a long report
+  with the arrows keeps working. The header and summary bar are
+  reached by Up from the top row.
+- **Left / Right** move between the controls of the current row,
+  without wrapping.
+- **Enter** and **Space** activate the focused control: follow a link,
+  press a button, open or close a block. Space on a link follows it.
+- **Selects**: the arrows move focus on and off a select and never
+  change its value, so passing over the branch select or the project
+  switcher never switches anything. Space or Alt+Down opens the list;
+  there the browser's keys pick and Enter confirms.
+- **Text fields**: in an input or textarea every arrow belongs to the
+  caret. Ctrl+Enter keeps submitting where a page says so.
+- **Escape** drops focus from a control or text field. The next Up or
+  Down continues from where focus was, when that control is still in
+  view, else as with nothing focused.
+- **Dialogs**: while one is open, the rows are the dialog's own, and
+  Escape closes it (from a text field too). Focus then returns to the
+  control that opened it.
+- **Visible**: a control reached by keyboard shows a clear focus ring
+  and its row a highlight; the mouse shows neither. A focused row is
+  scrolled into view clear of the sticky header and summary bar.
+- Focus survives a live refetch (see [page rendering](#page-rendering)).
+
+On this page the rows are the attention items, the project rows
+(first the project link, then the Latest id) and "+ Add project",
+which counts as the last row of the projects card, after the projects.
 
 ## Sound cues
 
