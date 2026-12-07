@@ -141,7 +141,7 @@ state survives a live refresh. See
 Shown only when the project has `.magnaflow/actions.yml`. It sits below
 the Watcher card. See [actions](../concepts/actions.md). One row per
 action, in file order: name, `description`, the schedule (`every N min`,
-`daily HH:mm` or `manual`, followed by `· if <condition>` when the action
+`daily HH:mm`, `cron <expr>` as written, or `manual`, followed by `· if <condition>` when the action
 has one), the last run (`run_at`, trigger, result, duration), a newer
 refusal if there is one, and a newer skip if there is one:
 `skipped <skipped_at>: condition` muted, a `condition error (…)` styled
@@ -157,7 +157,10 @@ already pending. Its `title` names the by-hand equivalent,
 `mf-worker action <name>`. An unknown name is 404.
 
 An `actions.yml` that does not parse shows the error inline instead of
-rows. An `actions.yml` that git ignores
+rows. An invalid action keeps its row, in file order, with its name and
+its error styled like a failed result in place of the schedule and last
+run; it has no Run button and no log tail, and its endpoints answer 404
+as for an unknown name. An `actions.yml` that git ignores
 (`git check-ignore`) gets a warning line: add `!.magnaflow/actions.yml`
 to `.gitignore`, or the actions stay on this machine.
 

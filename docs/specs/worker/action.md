@@ -23,8 +23,10 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
 
 ## Order
 
-1. Read `actions.yml`. A missing file, invalid YAML, an invalid
-   definition or an unknown name gives exit 2.
+1. Read `actions.yml`. A missing file, invalid YAML, an unknown name or
+   an invalid definition of *this* action gives exit 2 with the error.
+   Another action's invalid definition does not matter
+   ([validation is per action](../concepts/actions.md#the-file)).
 2. For a `prompt` action, load `.magnaflow/config.yml` as `run` does, and
    check that the agent is available. A `script` action does not need
    `config.yml`, but its script must resolve; a script that is not found
@@ -62,7 +64,7 @@ Subset of [design](../concepts/design.md#shared-conventions):
 |---|---|
 | 0 | ran, result `ok`; or skipped by its condition (`skipped: condition`) |
 | 1 | ran, result `failed` or `timeout`; or a condition error (`skipped: condition error (…)`) |
-| 2 | usage error, `actions.yml` missing or invalid, unknown name, `config.yml` invalid for a prompt action |
+| 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action |
 | 3 | refused, nothing ran: a command is `running`, or the tree is dirty |
 | 4 | git or agent unavailable |
 

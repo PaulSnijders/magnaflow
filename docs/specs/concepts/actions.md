@@ -28,6 +28,10 @@ actions:
     condition_args: ["16", "dream:", "review:", "lane:"]
     prompt: |
       Follow .claude/skills/dream/SKILL.md as `/dream learn`.
+  dream-inspiration:
+    cron: "0 4 * * 0"                # optional schedule: Sunday 04:00, local time
+    prompt: |
+      Follow .claude/skills/dream/SKILL.md as `/dream inspiration`.
   resolve-conflicts:
     prompt: |
       Run git pull --rebase. Resolve every conflict, build and test,
@@ -40,13 +44,18 @@ actions:
   `.sh` ([mf-run](../run/mf-run.md#config)). `prompt` is sent as is to
   the project's `agent.command`/`agent.args` from `config.yml`, in a
   fresh session.
-- At most one of `every_minutes` (positive integer) and `at` (`HH:mm`).
-  Neither means manual only.
+- At most one of `every_minutes` (positive integer), `at` (`HH:mm`) and
+  `cron` (see [Cron](#cron)). None means manual only.
 - `condition` (optional, for both kinds) names a script that resolves
   exactly like `script`, with an optional `condition_args` list passed
-  as argv. It needs `every_minutes` or `at`, because only a scheduled
-  run evaluates it, see [Condition](#condition). `condition_args`
+  as argv. It needs `every_minutes`, `at` or `cron`, because only a
+  scheduled run evaluates it, see [Condition](#condition). `condition_args`
   without `condition` is invalid, and so is an empty `condition`.
+- Validation is per action. An action that breaks a rule above is
+  invalid on its own: mf-watch skips it, `mf-worker action` refuses
+  that name with exit 2, and the cockpit shows its error in its row.
+  The other actions are not affected. Only a file that does not parse
+  as YAML, or has no `actions:` section, invalidates every action.
 - `.magnaflow/*` is gitignored, so a project that uses actions needs
   `!.magnaflow/actions.yml` in its `.gitignore`. A new project from the
   cockpit gets the line. Without it the file works on one machine and
@@ -75,6 +84,11 @@ waits for the next poll.
     (local time). Without a run, the watcher's start time counts as the
     last run, so a new machine does not fire a nightly job at noon. A
     watcher that was down at HH:mm catches up once at its next poll.
+  - `cron: <expr>`: the first time the expression matches after the
+    last run is at or before now (local time). The baseline without a
+    run, and the single catch-up, are the same as for `at`. For a weekly
+    expression that means a machine that was off on the day runs it
+    once at its next poll, even days later.
 - **On a conflict**: the action named by mf-watch's `on_conflict`
   (default `resolve-conflicts`) runs as soon as a `git_sync` pull stops
   on a rebase conflict, once per conflict state, whether or not it has
@@ -87,6 +101,31 @@ waits for the next poll.
 - "Run" means it got past the guards and its condition. A refusal does
   not count as a run, and is retried. A skip does not count as a run
   either, but it settles the slot.
+
+## Cron
+
+`cron` is a standard five-field expression, `minute hour day-of-month
+month day-of-week`, read in the machine's local time like `at`.
+
+- Fields and ranges: minute 0–59, hour 0–23, day-of-month 1–31, month
+  1–12 or `jan`–`dec`, day-of-week 0–7 or `sun`–`sat`, where 0 and 7
+  are both Sunday. Names are case-insensitive.
+- Each field is `*` or a comma-separated list of items. An item is a
+  number, a range `a-b` (`a` ≤ `b`), or either `*` or a range followed
+  by a step `/n` (n ≥ 1): `*/15`, `1-5`, `1,3,5`, `9-17/2`, `mon-fri`.
+- When both day-of-month and day-of-week are restricted (neither is
+  `*`), a day matches if either one matches, as in standard cron.
+  Otherwise the restricted one alone decides.
+- Anything else is invalid: a wrong field count, a value out of range,
+  `?`, `L`, `W`, `#`, macros such as `@daily`, a seconds field. So is
+  an expression that matches no time in the next five years
+  (`0 0 31 2 *`). The error names the action, the expression and the
+  field: `cron '<expr>': <field> <reason>`.
+- A local time that a daylight-saving change skips or repeats is
+  handled as `at` handles it: one run, never two.
+
+The parser is one small file, duplicated in mf-worker, mf-watch and the
+cockpit like the rest of the file format; there is no cron library.
 
 ## Condition
 
@@ -110,8 +149,9 @@ session starts just to find out that there is not.
 - A skip and a condition error both write `skipped_at` and `skipped` to
   `last.yml` (`condition`, or `condition error (exit N)`,
   `condition error (timeout)`, `condition error (not found)`). Both
-  settle the slot: an `at` action is next due the following day, an
-  `every_minutes` action after N minutes. A broken condition therefore
+  settle the slot: an `at` action is next due the following day, a
+  `cron` action at its next match, an `every_minutes` action after N
+  minutes. A broken condition therefore
   errors once per slot, not on every poll.
 - A skip is not a failure and does not notify. A condition error
   notifies `action <name>: condition error`
@@ -173,5 +213,5 @@ The kit's `magnaflow` skill ships one ready-made condition,
 whose subject starts with none of the given prefixes, so an action's own
 commits and bookkeeping do not count as work.
 
-Code: tools/worker-controller/src/MagnaFlow.WorkerController/Actions/, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/ActionCommand.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Actions/, tools/mf-watch/src/MagnaFlow.MfWatch/Watch/WatchLoop.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Actions/ActionsFileLite.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/ActionsEndpoints.cs
+Code: tools/worker-controller/src/MagnaFlow.WorkerController/Actions/, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/ActionCommand.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Actions/, tools/mf-watch/src/MagnaFlow.MfWatch/Watch/WatchLoop.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Actions/, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/ActionsEndpoints.cs
 Why: decisions/0019-actions-run-by-watch.md

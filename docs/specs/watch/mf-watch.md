@@ -94,8 +94,9 @@ string turns it off.
    bounded by `worker_timeout_minutes`. mf-watch writes no spawn line of
    its own: the worker's `started` line shows the run, so a refusal is a
    single log line. A request file is deleted after its spawn, whatever
-   the outcome. A request for a name that is not in `actions.yml`, or
-   while `actions.yml` is invalid, is deleted and logged as skipped. A
+   the outcome. A request for a name that is not in `actions.yml`, for an
+   invalid action, or while `actions.yml` does not parse, is deleted and
+   logged as skipped. A
    request file that cannot be deleted (held open on Windows) is retried
    as a delete on the next poll, never run again. Exit 3 (refused) is
    logged once per action and reason, and the memory clears once the
@@ -106,7 +107,11 @@ string turns it off.
    from the later of `run_at` and `skipped_at`, so a skip settles its
    slot. An `actions.yml` that does not parse logs
    `actions.yml: <error>; actions skipped` once per file modification
-   time and never stops the loop. An action that moved `HEAD` counts as
+   time and never stops the loop. An invalid action (a bad `cron`,
+   two schedules, …) logs `actions.yml: action '<name>': <error>;
+   action skipped` once per file modification time; the other actions
+   run as usual. `cron` is due as in
+   [actions](../concepts/actions.md#when-an-action-runs). An action that moved `HEAD` counts as
    activity.
 6. `git_sync`: `git push --quiet`, after every poll whose pull succeeded,
    even when nothing ran.
