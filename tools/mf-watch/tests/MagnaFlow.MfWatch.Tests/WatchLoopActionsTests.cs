@@ -255,6 +255,25 @@ public class WatchLoopActionsTests : IDisposable
         Assert.DoesNotContain(_log, l => l.EndsWith("; actions skipped"));
     }
 
+    [Theory]
+    [InlineData("    script: tools/n\n    prompt: x\n", "script/prompt are both set (set exactly one)")]
+    [InlineData("    description: nothing to run\n", "script/prompt is missing (set exactly one)")]
+    [InlineData("    script: tools/n\n    timeout_minutes: 0\n", "timeout_minutes must be a positive integer")]
+    public async Task An_action_the_worker_would_refuse_is_skipped_not_spawned(string body, string error)
+    {
+        WriteActions($"actions:\n  nightly:\n{body}    at: \"00:30\"\n  good:\n    script: tools/g\n    at: \"00:30\"\n");
+        var loop = Loop();
+
+        _clock.Advance(TimeSpan.FromMinutes(31));
+        await loop.PollOnceAsync();
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await loop.PollOnceAsync();
+
+        Assert.Equal(["action good schedule"], _events);
+        Assert.Single(_log, l => l == $"actions.yml: action 'nightly': {error}; action skipped");
+        Assert.Empty(_notifier.Notifications);
+    }
+
     [Fact]
     public async Task A_request_for_an_invalid_action_is_deleted_and_logged_skipped()
     {

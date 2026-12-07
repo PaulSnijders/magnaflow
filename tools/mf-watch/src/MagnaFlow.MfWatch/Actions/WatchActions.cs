@@ -18,9 +18,9 @@ public sealed record WatchAction(string Name, int? EveryMinutes, TimeOnly? At, C
 public sealed record WatchActionsFile(IReadOnlyList<WatchAction>? Actions, IReadOnlyList<(string Name, string Error)> Invalid, string? Error);
 
 /// <summary>
-/// mf-watch's own reader of .magnaflow/actions.yml (docs/specs/concepts/actions.md). It reads only
-/// the names, the schedule fields and the condition's presence: what an action *does* is mf-worker's business, which also
-/// validates the rest. Duplicated rather than referenced, like every other file format mf-watch
+/// mf-watch's own reader of .magnaflow/actions.yml (docs/specs/concepts/actions.md). It validates
+/// every rule mf-worker does, so an action the worker would refuse is skipped here (one log line),
+/// not spawned into an exit 2 on every poll; what an action *does* is mf-worker's business. Duplicated rather than referenced, like every other file format mf-watch
 /// shares with the worker. Plus the two machine-local files per action it touches: the request
 /// (consumed) and last.yml's `run_at`/`skipped_at` (read).
 /// </summary>
@@ -71,6 +71,12 @@ public static class WatchActions
     {
         if (!NamePattern.IsMatch(name))
             return (null, "name must match [a-z0-9][a-z0-9-]*");
+        var hasScript = !string.IsNullOrWhiteSpace(a?.Script);
+        var hasPrompt = !string.IsNullOrWhiteSpace(a?.Prompt);
+        if (hasScript == hasPrompt)
+            return (null, hasScript ? "script/prompt are both set (set exactly one)" : "script/prompt is missing (set exactly one)");
+        if (a?.TimeoutMinutes is <= 0)
+            return (null, "timeout_minutes must be a positive integer");
         var set = new List<string>();
         if (a?.EveryMinutes is not null) set.Add("every_minutes");
         if (a?.At is not null) set.Add("at");
@@ -147,6 +153,9 @@ public static class WatchActions
 
     private sealed class ActionDto
     {
+        public string? Script { get; set; }
+        public string? Prompt { get; set; }
+        public int? TimeoutMinutes { get; set; }
         public int? EveryMinutes { get; set; }
         public string? At { get; set; }
         public string? Cron { get; set; }
