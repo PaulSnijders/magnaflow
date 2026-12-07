@@ -25,6 +25,10 @@ One command is up to four flat files sharing `NNNN-name`, the command id:
   ([session resume](session-resume.md)).
 - **Numbering** is read off disk every time: highest number present + 1.
   The cockpit's `NextFreeNumber` and `NextFreeSuffix` do exactly that.
+- **Name from a title** (cockpit writes): lower case, every run of
+  characters outside `a-z0-9` becomes one `-`, cut to at most 60
+  characters at a `-` boundary (a hard cut when there is none), never
+  ending in `-`; empty gives `untitled`.
 - A pln/qa/rst without its cmd file is reported as a malformed lane
   entry (`orphaned sibling`), never guessed at. A scan never crashes on
   one bad file.
@@ -42,6 +46,10 @@ One command is up to four flat files sharing `NNNN-name`, the command id:
 | `specs` | list of repo-relative files; a missing one refuses the run (exit 2) |
 | `attempts` | written by the worker; cumulative across runs and pauses, reset by a re-run (below) |
 | `max_attempts` | per-command override of `defaults.max_attempts` |
+
+The cockpit writes `title` as a double-quoted YAML string (`\` and `"`
+escaped), so a title with `: `, `#` or a leading quote stays valid
+YAML. Every cmd file it creates parses.
 
 The worker rewrites only the `status:` and `attempts:` values, in place.
 Comments, key order, a UTF-8 BOM and the body survive byte for byte. A
