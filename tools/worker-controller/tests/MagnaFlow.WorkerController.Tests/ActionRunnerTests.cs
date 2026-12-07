@@ -46,6 +46,39 @@ public class ActionRunnerTests : IDisposable
         Assert.Empty(_processes.ExecutableCalls);
     }
 
+    private void WriteGoodAndBad() => _project.WriteFile(".magnaflow/actions.yml", """
+        actions:
+          hello:
+            script: tools/hello
+          bad:
+            script: tools/hello
+            cron: "0 4 * * 9"
+        """);
+
+    [Fact]
+    public async Task A_valid_action_runs_while_another_has_an_invalid_cron()
+    {
+        WriteGoodAndBad();
+
+        var exit = await Runner().RunAsync("hello", "manual");
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.Empty(_errors);
+        Assert.Single(_processes.ExecutableCalls);
+    }
+
+    [Fact]
+    public async Task An_invalid_action_is_a_usage_error_with_its_problems()
+    {
+        WriteGoodAndBad();
+
+        var exit = await Runner().RunAsync("bad", "manual");
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Equal($"{ActionsFile.PathFor(_project.Root)}: action 'bad': cron '0 4 * * 9': day-of-week 9 is out of range 0-7", _errors.Single());
+        Assert.Empty(_processes.ExecutableCalls);
+    }
+
     [Fact]
     public async Task A_missing_script_is_a_usage_error()
     {

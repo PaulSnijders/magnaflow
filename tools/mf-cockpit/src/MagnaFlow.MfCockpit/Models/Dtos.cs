@@ -207,7 +207,7 @@ public sealed record CreateProjectResponse(string Name, string Path, IReadOnlyLi
 /// `git check-ignore` on the file (it would never travel).</summary>
 public sealed record ActionsDto(bool Exists, string? Error, bool Ignored, IReadOnlyList<ActionDto> Actions);
 
-public sealed record ActionDto(string Name, string? Description, string Kind, string Schedule, ActionLastDto? Last, bool Pending);
+public sealed record ActionDto(string Name, string? Description, string Kind, string Schedule, ActionLastDto? Last, bool Pending, string? Error = null);
 
 public sealed record ActionLastDto(string? RunAt, string? Trigger, string? Result, int? DurationSeconds, string? RefusedAt, string? Refused,
     string? SkippedAt, string? Skipped);

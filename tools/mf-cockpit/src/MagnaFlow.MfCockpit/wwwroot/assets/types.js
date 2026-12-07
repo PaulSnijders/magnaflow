@@ -158,6 +158,7 @@
  * @property {string} schedule
  * @property {boolean} pending
  * @property {ActionLast | null} last
+ * @property {string | null} [error]  set for an invalid action: no Run, no log, no last run
  */
 
 /**

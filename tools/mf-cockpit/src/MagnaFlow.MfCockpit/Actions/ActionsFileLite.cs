@@ -6,8 +6,10 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace MagnaFlow.MfCockpit.Actions;
 
 /// <summary>One action as the Actions card shows it. Schedule is display text: `every N min`,
-/// `daily HH:mm` or `manual`, followed by ` · if &lt;condition&gt;` when the action has one.</summary>
-public sealed record ActionLite(string Name, string? Description, string Kind, string Schedule);
+/// `daily HH:mm`, `cron &lt;expr&gt;` or `manual`, followed by ` · if &lt;condition&gt;` when the action
+/// has one. An invalid action has its problems in Error (joined by "; ") and an empty Kind and
+/// Schedule.</summary>
+public sealed record ActionLite(string Name, string? Description, string Kind, string Schedule, string? Error = null);
 
 /// <summary>`.magnaflow/actions/&lt;name&gt;.last.yml` as written by mf-worker: the last run, plus a
 /// refusal and a condition skip newer than that run. Times are passed through as written.</summary>
@@ -16,10 +18,10 @@ public sealed record ActionLastLite(string? RunAt, string? Trigger, string? Resu
 
 /// <summary>
 /// The cockpit's reader of .magnaflow/actions.yml (docs/specs/concepts/actions.md "The file"):
-/// the same validation as mf-worker's ActionsFile, so the card shows the same error the worker
-/// would give. Duplicated rather than referenced, like every other file format the cockpit reads.
-/// Names are what the Run endpoint turns into file paths: only a name in a parsed file is ever
-/// used for one, and the pattern keeps it to one plain path segment.
+/// the same validation as mf-worker's ActionsFile, so an invalid action's row shows the same
+/// problems the worker would give for that name. Duplicated rather than referenced, like every other file format the cockpit reads.
+/// Names are what the Run endpoint turns into file paths: only the name of a valid action in a
+/// parsed file is ever used for one, and the pattern keeps it to one plain path segment.
 /// </summary>
 public static class ActionsFileLite
 {
@@ -33,7 +35,8 @@ public static class ActionsFileLite
 
     public static string LogPath(string projectRoot, string name) => Path.Combine(Directory(projectRoot), $"{name}.log");
 
-    /// <summary>Null actions with a null error: no file. Null actions with an error: it does not parse.</summary>
+    /// <summary>Null actions with a null error: no file. Null actions with an error: it does not parse.
+    /// Otherwise every action in file order, an invalid one with its Error set: validation is per action.</summary>
     public static (IReadOnlyList<ActionLite>? Actions, string? Error) Load(string projectRoot)
     {
         var path = FilePath(projectRoot);
@@ -52,12 +55,11 @@ public static class ActionsFileLite
         if (actions is null)
             return (null, "no 'actions:' section");
 
-        var problems = new List<string>();
         var result = new List<ActionLite>();
         foreach (var (name, a) in actions)
         {
-            var before = problems.Count;
-            void Problem(string field, string message) => problems.Add($"action '{name}': {field} {message}");
+            var problems = new List<string>();
+            void Problem(string field, string message) => problems.Add($"{field} {message}");
 
             if (!NamePattern.IsMatch(name))
                 Problem("name", "must match [a-z0-9][a-z0-9-]*");
@@ -65,31 +67,43 @@ public static class ActionsFileLite
             var hasPrompt = !string.IsNullOrWhiteSpace(a?.Prompt);
             if (hasScript == hasPrompt)
                 Problem("script/prompt", hasScript ? "are both set (set exactly one)" : "is missing (set exactly one)");
-            if (a?.EveryMinutes is not null && a.At is not null)
-                Problem("every_minutes/at", "are both set (set at most one)");
+            var schedules = new List<string>();
+            if (a?.EveryMinutes is not null) schedules.Add("every_minutes");
+            if (a?.At is not null) schedules.Add("at");
+            if (a?.Cron is not null) schedules.Add("cron");
+            if (schedules.Count > 1)
+                Problem("schedule", $"sets {string.Join(", ", schedules)}; set at most one of every_minutes, at and cron");
             if (a?.EveryMinutes is <= 0)
                 Problem("every_minutes", "must be a positive integer");
             if (a?.At is not null && !TimeOnly.TryParseExact(a.At.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                 Problem("at", $"'{a.At}' is not a time as HH:mm");
+            if (a?.Cron is not null && !CronExpression.TryParse(a.Cron, out _, out var cronError))
+                Problem("cron", $"'{a.Cron}': {cronError}");
             if (a?.TimeoutMinutes is <= 0)
                 Problem("timeout_minutes", "must be a positive integer");
             if (a?.Condition is not null && string.IsNullOrWhiteSpace(a.Condition))
                 Problem("condition", "must name a script");
             if (a?.ConditionArgs is not null && a.Condition is null)
                 Problem("condition_args", "needs condition");
-            if (!string.IsNullOrWhiteSpace(a?.Condition) && a.EveryMinutes is null && a.At is null)
-                Problem("condition", "needs every_minutes or at (only a scheduled run evaluates it)");
-            if (problems.Count > before)
+            if (!string.IsNullOrWhiteSpace(a?.Condition) && schedules.Count == 0)
+                Problem("condition", "needs every_minutes, at or cron (only a scheduled run evaluates it)");
+            var description = string.IsNullOrWhiteSpace(a?.Description) ? null : a.Description.Trim();
+            if (problems.Count > 0)
+            {
+                result.Add(new ActionLite(name, description, "", "", string.Join("; ", problems)));
                 continue;
+            }
 
-            var schedule = a!.EveryMinutes is { } n ? $"every {n} min" : a.At is { } at ? $"daily {at.Trim()}" : "manual";
+            var schedule = a!.EveryMinutes is { } n ? $"every {n} min"
+                : a.At is { } at ? $"daily {at.Trim()}"
+                : a.Cron is { } cron ? $"cron {cron.Trim()}"
+                : "manual";
             if (!string.IsNullOrWhiteSpace(a.Condition))
                 schedule += $" · if {a.Condition.Trim()}";
-            result.Add(new ActionLite(name, string.IsNullOrWhiteSpace(a.Description) ? null : a.Description.Trim(),
-                hasScript ? "script" : "prompt", schedule));
+            result.Add(new ActionLite(name, description, hasScript ? "script" : "prompt", schedule));
         }
 
-        return problems.Count > 0 ? (null, string.Join("; ", problems)) : (result, null);
+        return (result, null);
     }
 
     /// <summary>Null when the action never ran nor was refused, or the file cannot be read.</summary>
@@ -127,6 +141,7 @@ public static class ActionsFileLite
         public string? Prompt { get; set; }
         public int? EveryMinutes { get; set; }
         public string? At { get; set; }
+        public string? Cron { get; set; }
         public int? TimeoutMinutes { get; set; }
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }

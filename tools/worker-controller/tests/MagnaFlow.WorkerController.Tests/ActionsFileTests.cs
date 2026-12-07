@@ -4,13 +4,13 @@ namespace MagnaFlow.WorkerController.Tests;
 
 public class ActionsFileTests
 {
-    private static (IReadOnlyList<ActionDefinition>? Actions, string? Error) Parse(string yaml) =>
+    private static ActionsFileResult Parse(string yaml) =>
         ActionsFile.Parse(yaml, "actions.yml");
 
     [Fact]
     public void Parses_actions_in_file_order_with_defaults()
     {
-        var (actions, error) = Parse("""
+        var (actions, _, error) = Parse("""
             actions:
               check-board:
                 description: Sync the board
@@ -46,7 +46,7 @@ public class ActionsFileTests
     [Fact]
     public void Parses_a_condition_and_its_args()
     {
-        var (actions, error) = Parse("""
+        var (actions, _, error) = Parse("""
             actions:
               dream-learn:
                 at: "03:00"
@@ -71,20 +71,51 @@ public class ActionsFileTests
     [InlineData("-lead:\n    script: x", "action '-lead': name")]
     [InlineData("a:\n    description: nothing", "action 'a': script/prompt is missing")]
     [InlineData("a:\n    script: x\n    prompt: y", "action 'a': script/prompt are both set")]
-    [InlineData("a:\n    script: x\n    every_minutes: 5\n    at: \"01:00\"", "action 'a': every_minutes/at are both set")]
+    [InlineData("a:\n    script: x\n    every_minutes: 5\n    at: \"01:00\"", "action 'a': schedule sets every_minutes, at; set at most one of every_minutes, at and cron")]
+    [InlineData("a:\n    script: x\n    at: \"01:00\"\n    cron: \"0 4 * * 0\"", "action 'a': schedule sets at, cron; set at most one of every_minutes, at and cron")]
+    [InlineData("a:\n    script: x\n    cron: \"0 4 * * 9\"", "action 'a': cron '0 4 * * 9': day-of-week 9 is out of range 0-7")]
     [InlineData("a:\n    script: x\n    every_minutes: 0", "action 'a': every_minutes must be a positive integer")]
     [InlineData("a:\n    script: x\n    at: \"25:00\"", "action 'a': at '25:00' is not a time")]
     [InlineData("a:\n    script: x\n    at: \"2:30\"", "action 'a': at '2:30' is not a time")]
     [InlineData("a:\n    script: x\n    timeout_minutes: -1", "action 'a': timeout_minutes must be a positive integer")]
     [InlineData("a:\n    script: x\n    every_minutes: 5\n    condition: \"  \"", "action 'a': condition must name a script")]
     [InlineData("a:\n    script: x\n    every_minutes: 5\n    condition_args: [\"1\"]", "action 'a': condition_args needs condition")]
-    [InlineData("a:\n    script: x\n    condition: tools/check", "action 'a': condition needs every_minutes or at (only a scheduled run evaluates it)")]
+    [InlineData("a:\n    script: x\n    condition: tools/check", "action 'a': condition needs every_minutes, at or cron (only a scheduled run evaluates it)")]
     public void Each_rule_names_the_action_and_the_field(string body, string expected)
     {
-        var (actions, error) = Parse("actions:\n  " + body + "\n");
+        var (actions, invalid, error) = Parse("actions:\n  ok:\n    prompt: fine\n  " + body + "\n");
 
-        Assert.Null(actions);
-        Assert.Contains(expected, error);
+        Assert.Null(error);
+        Assert.Equal(["ok"], actions!.Select(a => a.Name));
+        var (name, problems) = Assert.Single(invalid);
+        Assert.Contains(expected, $"action '{name}': {string.Join("; ", problems)}");
+    }
+
+    [Fact]
+    public void A_cron_action_parses_with_a_condition()
+    {
+        var (actions, invalid, error) = Parse("""
+            actions:
+              dream-inspiration:
+                cron: "0 4 * * 0"
+                condition: tools/check
+                prompt: dream
+            """);
+
+        Assert.Null(error);
+        Assert.Empty(invalid);
+        var action = Assert.Single(actions!);
+        Assert.NotNull(action.Cron);
+        Assert.Null(action.At);
+        Assert.Equal("tools/check", action.Condition);
+    }
+
+    [Fact]
+    public void Every_problem_of_one_action_is_kept()
+    {
+        var (_, invalid, _) = Parse("actions:\n  a:\n    script: x\n    every_minutes: 0\n    timeout_minutes: 0\n");
+
+        Assert.Equal(["every_minutes must be a positive integer", "timeout_minutes must be a positive integer"], invalid["a"]);
     }
 
     [Fact]
@@ -98,7 +129,7 @@ public class ActionsFileTests
     public void A_missing_file_is_an_error()
     {
         using var project = new TempProject();
-        var (actions, error) = ActionsFile.Load(project.Root);
+        var (actions, _, error) = ActionsFile.Load(project.Root);
         Assert.Null(actions);
         Assert.Contains("no actions file", error);
     }

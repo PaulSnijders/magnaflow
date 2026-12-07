@@ -8,17 +8,23 @@ namespace MagnaFlow.MfWatch.Actions;
 /// <item>at: due when the last run started before the most recent HH:mm (local). Without a run the
 /// watcher's start counts as the last run, so a new machine does not fire a nightly job at noon;
 /// a watcher that was down at HH:mm catches up once.</item>
+/// <item>cron: due when the first match after the last run (or the watcher's start) is at or before
+/// now. The same baseline and the same single catch-up as at; an expression that never matches is
+/// never due.</item>
 /// </list>
 /// </summary>
 public static class ActionSchedule
 {
-    /// <summary>When the action is (or was) next due; null for a manual-only action. Due means
+    /// <summary>When the action is (or was) next due; null for a manual-only action (or a cron that never matches). Due means
     /// this is at or before now.</summary>
     public static DateTimeOffset? NextDue(
         WatchAction action, DateTimeOffset? lastRunAt, DateTimeOffset watcherStart, DateTimeOffset now, TimeZoneInfo zone)
     {
         if (action.EveryMinutes is { } minutes)
             return lastRunAt is { } last ? last.AddMinutes(minutes) : now;
+
+        if (action.Cron is { } cron)
+            return cron.Next(lastRunAt ?? watcherStart, zone);
 
         if (action.At is not { } at)
             return null;

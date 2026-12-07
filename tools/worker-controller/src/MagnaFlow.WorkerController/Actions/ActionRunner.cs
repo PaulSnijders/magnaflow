@@ -33,10 +33,16 @@ public sealed class ActionRunner(
     public async Task<int> RunAsync(string name, string trigger)
     {
         // 1. The definition.
-        var (actions, loadError) = ActionsFile.Load(projectRoot);
+        // Only this action's own problems matter; another invalid action does not stop it.
+        var (actions, invalid, loadError) = ActionsFile.Load(projectRoot);
         if (actions is null)
         {
             error(loadError!);
+            return ExitCodes.UsageError;
+        }
+        if (invalid.TryGetValue(name, out var problems))
+        {
+            error($"{ActionsFile.PathFor(projectRoot)}: action '{name}': {string.Join("; ", problems)}");
             return ExitCodes.UsageError;
         }
         var action = actions.FirstOrDefault(a => a.Name == name);

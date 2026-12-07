@@ -36,8 +36,8 @@ public sealed class WatchLoop(
 
     // Per-process memory for actions, like the pull notice: the refusal last logged per action (a
     // run past the guards clears it), request files whose delete failed (held open on Windows; the
-    // next poll retries the delete, never the run), and the mtime of an actions.yml already
-    // reported as invalid.
+    // next poll retries the delete, never the run), and the mtime of an actions.yml whose errors
+    // (the file's, or each invalid action's) were already logged.
     private readonly Dictionary<string, string> _loggedRefusals = [];
     private readonly HashSet<string> _undeletedRequests = [];
     private DateTime? _invalidActionsFileMtime;
@@ -213,7 +213,7 @@ public sealed class WatchLoop(
     {
         if (config.OnConflict is not { } name || !File.Exists(WatchActions.FilePath(projectRoot)))
             return null;
-        var (actions, _) = WatchActions.Load(projectRoot);
+        var actions = WatchActions.Load(projectRoot).Actions;
         return actions?.Any(a => a.Name == name) == true ? name : null;
     }
 
@@ -295,14 +295,17 @@ public sealed class WatchLoop(
         if (!File.Exists(file))
             return false;
 
-        var (actions, error) = WatchActions.Load(projectRoot);
-        if (actions is null)
+        var (actions, invalid, error) = WatchActions.Load(projectRoot);
+        if (actions is null || invalid.Count > 0)
         {
             var mtime = File.GetLastWriteTimeUtc(file);
             if (mtime != _invalidActionsFileMtime)
             {
                 _invalidActionsFileMtime = mtime;
-                log($"actions.yml: {error}; actions skipped");
+                if (actions is null)
+                    log($"actions.yml: {error}; actions skipped");
+                foreach (var (name, actionError) in invalid)
+                    log($"actions.yml: action '{name}': {actionError}; action skipped");
             }
         }
         else
@@ -341,6 +344,8 @@ public sealed class WatchLoop(
 
             if (actions is null)
                 log($"[action {name}] request skipped: actions.yml is invalid");
+            else if (invalid.Any(i => i.Name == name))
+                log($"[action {name}] request skipped: action is invalid in actions.yml");
             else if (!known.Contains(name))
                 log($"[action {name}] request skipped: no such action in actions.yml");
             else

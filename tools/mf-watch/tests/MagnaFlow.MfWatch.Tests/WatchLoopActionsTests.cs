@@ -228,7 +228,7 @@ public class WatchLoopActionsTests : IDisposable
     }
 
     [Fact]
-    public async Task An_invalid_condition_skips_the_actions_with_one_log_line()
+    public async Task An_invalid_condition_skips_that_action_with_one_log_line()
     {
         WriteActions("actions:\n  dream:\n    prompt: x\n    condition: tools/check\n");
         var loop = Loop();
@@ -237,7 +237,53 @@ public class WatchLoopActionsTests : IDisposable
         await loop.PollOnceAsync();
 
         Assert.Empty(_events);
-        Assert.Single(_log, l => l == "actions.yml: action 'dream': condition needs every_minutes or at (only a scheduled run evaluates it); actions skipped");
+        Assert.Single(_log, l => l == "actions.yml: action 'dream': condition needs every_minutes, at or cron (only a scheduled run evaluates it); action skipped");
+    }
+
+    [Fact]
+    public async Task A_bad_cron_skips_only_that_action_logged_once_per_edit()
+    {
+        WriteActions("actions:\n  nightly:\n    script: tools/n\n    at: \"00:30\"\n  weekly:\n    script: tools/w\n    cron: \"0 4 * * 9\"\n");
+        var loop = Loop();
+
+        await loop.PollOnceAsync();
+        _clock.Advance(TimeSpan.FromMinutes(31));
+        await loop.PollOnceAsync();
+
+        Assert.Equal(["action nightly schedule"], _events);
+        Assert.Single(_log, l => l == "actions.yml: action 'weekly': cron '0 4 * * 9': day-of-week 9 is out of range 0-7; action skipped");
+        Assert.DoesNotContain(_log, l => l.EndsWith("; actions skipped"));
+    }
+
+    [Fact]
+    public async Task A_request_for_an_invalid_action_is_deleted_and_logged_skipped()
+    {
+        WriteActions("actions:\n  fix:\n    prompt: x\n  bad:\n    prompt: y\n    at: \"02:00\"\n    cron: \"0 4 * * 0\"\n");
+        Request("bad");
+
+        await Loop().PollOnceAsync();
+
+        Assert.Empty(_events);
+        Assert.False(RequestExists("bad"));
+        Assert.Contains("[action bad] request skipped: action is invalid in actions.yml", _log);
+        Assert.Contains("actions.yml: action 'bad': schedule sets at, cron; set at most one of every_minutes, at and cron; action skipped", _log);
+    }
+
+    [Fact]
+    public async Task A_cron_action_runs_at_its_match()
+    {
+        // The fake clock starts Friday 2026-07-10 00:00 UTC; every Friday 00:15.
+        WriteActions("actions:\n  weekly:\n    script: tools/w\n    cron: \"15 0 * * fri\"\n");
+        var loop = Loop();
+
+        await loop.PollOnceAsync();
+        Assert.Equal(_clock.UtcNow.AddMinutes(15), loop.NextActionDue);
+        _clock.Advance(TimeSpan.FromMinutes(15));
+        await loop.PollOnceAsync();
+        await loop.PollOnceAsync();
+
+        Assert.Equal(["action weekly schedule"], _events);
+        Assert.Equal(_clock.UtcNow.AddDays(7), loop.NextActionDue);
     }
 
     [Fact]
@@ -262,7 +308,7 @@ public class WatchLoopActionsTests : IDisposable
     [Fact]
     public async Task An_invalid_actions_yml_is_logged_once_and_requests_are_still_deleted()
     {
-        WriteActions("actions:\n  Bad_Name:\n    every_minutes: 1\n");
+        WriteActions("actions:\n  fix: [unclosed\n");
         Request("fix");
         _project.WriteCmd("0001-a");
         var loop = Loop();

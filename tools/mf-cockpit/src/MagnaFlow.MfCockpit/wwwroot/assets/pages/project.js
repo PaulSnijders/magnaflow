@@ -755,6 +755,17 @@ function ActionRow({ a, watcherAlive }) {
     setBusy(false);
   };
 
+  // An invalid action (docs/specs/cockpit/project.md#actions): its name and its error in the
+  // failed style, in the same cells as any row; no control, so keyboard navigation skips it.
+  if (a.error) {
+    return html`<tr key="row">
+      <td><strong>${a.name}</strong>${a.description ? [html`<br/>`, html`<span class="muted">${a.description}</span>`] : null}</td>
+      <td colspan="2"><span class="action-error">${a.error}</span></td>
+      <td></td>
+      <td class="row-inline"></td>
+    </tr>`;
+  }
+
   const runTitle = a.pending ? "a run is queued for the watcher's next poll"
     : !watcherAlive ? "no watcher runs for this project: nothing would pick the request up"
     : `runs at the watcher's next poll; by hand: mf-worker action ${a.name}`;

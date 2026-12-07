@@ -33,6 +33,9 @@ public static class ActionsEndpoints
             var (actions, error) = ActionsFileLite.Load(project.Path);
             var rows = (actions ?? []).Select(a =>
             {
+                // An invalid action shows only its error: no last run, never pending.
+                if (a.Error is not null)
+                    return new ActionDto(a.Name, a.Description, a.Kind, a.Schedule, null, false, a.Error);
                 var last = ActionsFileLite.LoadLast(project.Path, a.Name);
                 return new ActionDto(a.Name, a.Description, a.Kind, a.Schedule,
                     last is null ? null : new ActionLastDto(last.RunAt, last.Trigger, last.Result, last.DurationSeconds, last.RefusedAt, last.Refused, last.SkippedAt, last.Skipped),
@@ -80,10 +83,11 @@ public static class ActionsEndpoints
         });
     }
 
-    /// <summary>The name exactly as it appears in a parsed actions.yml, or null.</summary>
+    /// <summary>The name exactly as it appears in a parsed actions.yml, or null; an invalid action
+    /// is unknown here, so its run and log answer 404.</summary>
     private static string? Known(string projectRoot, string action)
     {
         var (actions, _) = ActionsFileLite.Load(projectRoot);
-        return actions?.FirstOrDefault(a => a.Name == action)?.Name;
+        return actions?.FirstOrDefault(a => a.Name == action && a.Error is null)?.Name;
     }
 }

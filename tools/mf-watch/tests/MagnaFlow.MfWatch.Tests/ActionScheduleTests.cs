@@ -136,4 +136,37 @@ public class ActionScheduleTests
         Assert.Null(Settled("refused_at: 2026-10-13T11:40:00+00:00\nrefused: \"the working tree is dirty\"\n"));
         Assert.Equal(Now.AddMinutes(-30), Settled("run_at: 2026-10-13T11:30:00+00:00\nskipped_at: 2026-10-13T11:10:00+00:00\n"));
     }
+
+    // 2026-10-11 is a Sunday.
+    private static readonly DateTimeOffset Sunday0400 = new(2026, 10, 11, 4, 0, 0, TimeSpan.Zero);
+
+    private static WatchAction Cron(string expression)
+    {
+        Assert.True(CronExpression.TryParse(expression, out var cron, out var error), error);
+        return new WatchAction("weekly", null, null, cron);
+    }
+
+    [Fact]
+    public void Cron_never_run_is_due_at_its_first_match_after_the_watcher_start()
+    {
+        Assert.True(ActionSchedule.IsDue(Cron("0 4 * * 0"), null, Sunday0400.AddHours(-1), Sunday0400, Utc));
+    }
+
+    [Fact]
+    public void Cron_after_this_weeks_run_waits_for_next_week()
+    {
+        var monday = Sunday0400.AddDays(1);
+        Assert.False(ActionSchedule.IsDue(Cron("0 4 * * 0"), Sunday0400, Sunday0400.AddHours(-1), monday, Utc));
+        Assert.Equal(Sunday0400.AddDays(7), ActionSchedule.NextDue(Cron("0 4 * * 0"), Sunday0400, Sunday0400.AddHours(-1), monday, Utc));
+    }
+
+    [Fact]
+    public void Cron_missed_slot_catches_up_once()
+    {
+        var tuesday = Sunday0400.AddDays(9);
+        var twoSundaysAgo = Sunday0400.AddDays(-7);
+        Assert.True(ActionSchedule.IsDue(Cron("0 4 * * 0"), twoSundaysAgo, twoSundaysAgo, tuesday, Utc));
+        // After that catch-up run, the next one is the coming Sunday.
+        Assert.False(ActionSchedule.IsDue(Cron("0 4 * * 0"), tuesday, twoSundaysAgo, tuesday.AddMinutes(1), Utc));
+    }
 }

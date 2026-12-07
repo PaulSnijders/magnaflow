@@ -1,7 +1,8 @@
 ---
 title: "Actions: a cron schedule, and validation per action"
-status: ready
+status: done
 created: 2026-12-07
+attempts: 1
 ---
 
 ## Context

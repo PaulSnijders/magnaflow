@@ -5,11 +5,17 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace MagnaFlow.MfWatch.Actions;
 
-/// <summary>What mf-watch needs of an action: its name and its schedule. Neither set is manual only.</summary>
-public sealed record WatchAction(string Name, int? EveryMinutes, TimeOnly? At)
+/// <summary>What mf-watch needs of an action: its name and its schedule (at most one of the three).
+/// None set is manual only.</summary>
+public sealed record WatchAction(string Name, int? EveryMinutes, TimeOnly? At, CronExpression? Cron = null)
 {
-    public bool IsScheduled => EveryMinutes is not null || At is not null;
+    public bool IsScheduled => EveryMinutes is not null || At is not null || Cron is not null;
 }
+
+/// <summary>actions.yml as mf-watch reads it. Error is set only when the file as a whole is unusable
+/// (invalid YAML, no `actions:` section); then Actions is null. Otherwise Actions holds the valid
+/// actions and Invalid every other one with its error, both in file order: validation is per action.</summary>
+public sealed record WatchActionsFile(IReadOnlyList<WatchAction>? Actions, IReadOnlyList<(string Name, string Error)> Invalid, string? Error);
 
 /// <summary>
 /// mf-watch's own reader of .magnaflow/actions.yml (docs/specs/concepts/actions.md). It reads only
@@ -28,7 +34,7 @@ public static class WatchActions
 
     public static string RequestPath(string projectRoot, string name) => Path.Combine(Directory(projectRoot), $"{name}.request");
 
-    public static (IReadOnlyList<WatchAction>? Actions, string? Error) Load(string projectRoot)
+    public static WatchActionsFile Load(string projectRoot)
     {
         Dictionary<string, ActionDto?>? actions;
         try
@@ -41,38 +47,55 @@ public static class WatchActions
         }
         catch (Exception ex)
         {
-            return (null, ex.Message.ReplaceLineEndings(" "));
+            return new WatchActionsFile(null, [], ex.Message.ReplaceLineEndings(" "));
         }
         if (actions is null)
-            return (null, "no 'actions:' section");
+            return new WatchActionsFile(null, [], "no 'actions:' section");
 
         var result = new List<WatchAction>();
+        var invalid = new List<(string Name, string Error)>();
         foreach (var (name, a) in actions)
         {
-            if (!NamePattern.IsMatch(name))
-                return (null, $"action '{name}': name must match [a-z0-9][a-z0-9-]*");
-            if (a?.EveryMinutes is not null && a.At is not null)
-                return (null, $"action '{name}': every_minutes/at are both set (set at most one)");
-            if (a?.EveryMinutes is <= 0)
-                return (null, $"action '{name}': every_minutes must be a positive integer");
-            TimeOnly? at = null;
-            if (a?.At is not null)
-            {
-                if (!TimeOnly.TryParseExact(a.At.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-                    return (null, $"action '{name}': at '{a.At}' is not a time as HH:mm");
-                at = parsed;
-            }
-            // Mirrors mf-worker's rules, so a bad condition is one "actions skipped" line, not a
-            // worker exit 2 on every poll.
-            if (a?.Condition is not null && string.IsNullOrWhiteSpace(a.Condition))
-                return (null, $"action '{name}': condition must name a script");
-            if (a?.ConditionArgs is not null && a.Condition is null)
-                return (null, $"action '{name}': condition_args needs condition");
-            if (!string.IsNullOrWhiteSpace(a?.Condition) && a.EveryMinutes is null && a.At is null)
-                return (null, $"action '{name}': condition needs every_minutes or at (only a scheduled run evaluates it)");
-            result.Add(new WatchAction(name, a?.EveryMinutes, at));
+            var (action, error) = Validate(name, a);
+            if (action is not null)
+                result.Add(action);
+            else
+                invalid.Add((name, error!));
         }
-        return (result, null);
+        return new WatchActionsFile(result, invalid, null);
+    }
+
+    /// <summary>One action's rules; the first broken one is its error. Mirrors mf-worker's rules, so
+    /// a bad action is one "action skipped" line, not a worker exit 2 on every poll.</summary>
+    private static (WatchAction? Action, string? Error) Validate(string name, ActionDto? a)
+    {
+        if (!NamePattern.IsMatch(name))
+            return (null, "name must match [a-z0-9][a-z0-9-]*");
+        var set = new List<string>();
+        if (a?.EveryMinutes is not null) set.Add("every_minutes");
+        if (a?.At is not null) set.Add("at");
+        if (a?.Cron is not null) set.Add("cron");
+        if (set.Count > 1)
+            return (null, $"schedule sets {string.Join(", ", set)}; set at most one of every_minutes, at and cron");
+        if (a?.EveryMinutes is <= 0)
+            return (null, "every_minutes must be a positive integer");
+        TimeOnly? at = null;
+        if (a?.At is not null)
+        {
+            if (!TimeOnly.TryParseExact(a.At.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                return (null, $"at '{a.At}' is not a time as HH:mm");
+            at = parsed;
+        }
+        CronExpression? cron = null;
+        if (a?.Cron is not null && !CronExpression.TryParse(a.Cron, out cron, out var cronError))
+            return (null, $"cron '{a.Cron}': {cronError}");
+        if (a?.Condition is not null && string.IsNullOrWhiteSpace(a.Condition))
+            return (null, "condition must name a script");
+        if (a?.ConditionArgs is not null && a.Condition is null)
+            return (null, "condition_args needs condition");
+        if (!string.IsNullOrWhiteSpace(a?.Condition) && set.Count == 0)
+            return (null, "condition needs every_minutes, at or cron (only a scheduled run evaluates it)");
+        return (new WatchAction(name, a?.EveryMinutes, at, cron), null);
     }
 
     /// <summary>The names of every pending request, in ordinal order.</summary>
@@ -126,6 +149,7 @@ public static class WatchActions
     {
         public int? EveryMinutes { get; set; }
         public string? At { get; set; }
+        public string? Cron { get; set; }
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
     }

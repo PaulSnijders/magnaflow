@@ -116,10 +116,12 @@ public class ActionsApiIntegrationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("    condition: tools/check\n", "action 'hello': condition needs every_minutes or at (only a scheduled run evaluates it)")]
-    [InlineData("    every_minutes: 5\n    condition: \"\"\n", "action 'hello': condition must name a script")]
-    [InlineData("    every_minutes: 5\n    condition_args: [\"1\"]\n", "action 'hello': condition_args needs condition")]
-    public async Task An_invalid_condition_is_the_inline_error(string fields, string expected)
+    [InlineData("    condition: tools/check\n", "condition needs every_minutes, at or cron (only a scheduled run evaluates it)")]
+    [InlineData("    every_minutes: 5\n    condition: \"\"\n", "condition must name a script")]
+    [InlineData("    every_minutes: 5\n    condition_args: [\"1\"]\n", "condition_args needs condition")]
+    [InlineData("    at: \"02:00\"\n    cron: \"0 4 * * 0\"\n", "schedule sets at, cron; set at most one of every_minutes, at and cron")]
+    [InlineData("    cron: \"0 4 * * 9\"\n", "cron '0 4 * * 9': day-of-week 9 is out of range 0-7")]
+    public async Task An_invalid_action_is_a_row_with_its_error(string fields, string expected)
     {
         WriteActions("actions:\n  hello:\n    script: x\n" + fields);
         using var factory = Factory();
@@ -127,14 +129,57 @@ public class ActionsApiIntegrationTests : IDisposable
 
         var dto = await client.GetFromJsonAsync<ActionsDto>("/api/projects/proj/actions");
 
-        Assert.Equal(expected, dto!.Error);
-        Assert.Empty(dto.Actions);
+        Assert.Null(dto!.Error);
+        var row = Assert.Single(dto.Actions);
+        Assert.Equal(("hello", expected), (row.Name, row.Error));
+    }
+
+    [Fact]
+    public async Task An_invalid_action_keeps_its_place_and_the_others_stay_valid()
+    {
+        WriteActions("""
+            actions:
+              nightly:
+                script: x
+                at: "02:30"
+              bad:
+                script: x
+                cron: "0 0 31 2 *"
+              weekly:
+                prompt: dream
+                cron: " 0 4 * * 0 "
+                condition: tools/check
+            """);
+        Directory.CreateDirectory(ActionsDir);
+        File.WriteAllText(Path.Combine(ActionsDir, "bad.request"), "");
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+
+        var dto = await client.GetFromJsonAsync<ActionsDto>("/api/projects/proj/actions");
+
+        Assert.Equal(["nightly", "bad", "weekly"], dto!.Actions.Select(a => a.Name));
+        Assert.Equal(("daily 02:30", null), (dto.Actions[0].Schedule, dto.Actions[0].Error));
+        Assert.Equal(("cron '0 0 31 2 *': never matches", false, null), (dto.Actions[1].Error, dto.Actions[1].Pending, dto.Actions[1].Last));
+        Assert.Equal(("cron 0 4 * * 0 · if tools/check", null), (dto.Actions[2].Schedule, dto.Actions[2].Error));
+    }
+
+    [Fact]
+    public async Task Run_and_log_of_an_invalid_action_are_404()
+    {
+        WriteActions("actions:\n  good:\n    script: x\n  bad:\n    script: x\n    cron: \"0 4 * * 9\"\n");
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/projects/proj/actions/bad/run", content: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/projects/proj/actions/bad/log")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/projects/proj/actions/good/log")).StatusCode);
+        Assert.False(File.Exists(Path.Combine(ActionsDir, "bad.request")));
     }
 
     [Fact]
     public async Task The_list_reports_a_parse_error_and_an_ignored_file()
     {
-        WriteActions("actions:\n  hello:\n    script: x\n    prompt: y\n");
+        WriteActions("actions: [unclosed\n");
         _git.Ignored = true;
         using var factory = Factory();
         using var client = factory.CreateClient();
@@ -142,7 +187,7 @@ public class ActionsApiIntegrationTests : IDisposable
         var dto = await client.GetFromJsonAsync<ActionsDto>("/api/projects/proj/actions");
 
         Assert.True(dto!.Exists);
-        Assert.Contains("action 'hello': script/prompt are both set", dto.Error);
+        Assert.Contains("invalid YAML", dto.Error);
         Assert.True(dto.Ignored);
         Assert.Empty(dto.Actions);
     }

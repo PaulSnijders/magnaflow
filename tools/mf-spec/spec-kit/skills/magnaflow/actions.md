@@ -14,7 +14,9 @@ never overlaps a worker run.
      rebase conflict or triage. It runs the project's `agent` from
      `config.yml` in a fresh session.
    - Schedule: `every_minutes: N`, or `at: "HH:mm"` (local time, daily),
-     or neither for the button only. Never both.
+     or `cron: "m h dom mon dow"` (local time; `*`, lists, ranges,
+     steps, `sun`–`sat`, 0 and 7 = Sunday), or none for the button only.
+     One of the three, never two.
 2. **Write the block** under `actions:`. The name matches
    `[a-z0-9][a-z0-9-]*`. Give exactly one of `script` and `prompt`.
    `description`, `args` (a list, passed as argv) and `timeout_minutes`
@@ -26,7 +28,7 @@ never overlaps a worker run.
 4. **Optionally, a `condition`** (with `condition_args`, a list passed
    as argv): a cheap script that decides whether a *scheduled* run is
    worth starting, so an agent session does not start just to find
-   nothing to do. Only with `every_minutes` or `at`. It resolves like
+   nothing to do. Only with `every_minutes`, `at` or `cron`. It resolves like
    `script`, runs in the project root before the action, with a fixed
    30 s timeout. Exit 0: the action runs. Exit 1: skip. Anything else, a
    timeout or a script that is not found: condition error. The button
@@ -109,6 +111,17 @@ as work. To install it, copy both files from
 folder: an update overwrites that folder, and an unzip may drop the
 exec bit.
 
+A weekly prompt on a cron schedule:
+
+```yaml
+  dream-inspiration:
+    cron: "0 4 * * 0"                # Sunday 04:00, the night of Saturday to Sunday
+    prompt: |
+      Follow .claude/skills/dream/SKILL.md as `/dream inspiration`.
+```
+
+A weekday condition script is no longer needed for this: `cron` says it.
+
 The `resolve-conflicts` prompt above also runs by itself: the watcher's `on_conflict` setting
 (default `resolve-conflicts`) names the action it runs, with `--trigger
 conflict`, as soon as a `git_sync` pull stops on a rebase conflict. A
@@ -138,9 +151,14 @@ human.
   pull failed. A schedule runs only on a poll whose pull succeeded (or
   with `git_sync` off). `at` catches up once if the watcher was down at
   that time. A new machine does not fire an `at` job before its first
-  `HH:mm`. The `on_conflict` action also runs on a rebase conflict. Each run is also bounded by the watcher's own worker timeout.
+  `HH:mm`. A missed `cron` slot catches up once at the next poll, like
+  `at`, even days later. The `on_conflict` action also runs on a rebase conflict. Each run is also bounded by the watcher's own worker timeout.
+- **An invalid action is skipped on its own** (a bad `cron`, two
+  schedules, …): the other actions still run. Only a file that does not
+  parse as YAML, or has no `actions:` section, stops them all.
 - **A condition skip settles the slot**: an `at` action is next due the
-  following day, an `every_minutes` action after N minutes. A skip is
+  following day, a `cron` action at its next match, an `every_minutes`
+  action after N minutes. A skip is
   not a failure and does not notify. A condition error settles the slot
   too, so a broken condition errors once per slot, and it notifies
   `action <name>: condition error`. A refusal is decided before the
@@ -149,6 +167,7 @@ human.
 ## Why did it not run?
 
 - The cockpit's **Actions** card: schedule (with `· if <condition>`),
+  or the action's validation error in its row (no Run button then),
   last run with result, a newer refusal and its reason, a newer skip
   (`skipped <time>: condition` or `condition error (…)`), and the log
   tail. **Run** is disabled while no
@@ -164,5 +183,6 @@ human.
   (condition) … ===` or the `condition error (…)` reason.
 - `.magnaflow/mf-watch.log`: lines prefixed `[action <name>]`, refusals,
   `skipped:` lines from a condition,
-  and `actions.yml: <error>; actions skipped` when the file does not
-  parse.
+  `actions.yml: action '<name>': <error>; action skipped` once per edit
+  for an invalid action, and `actions.yml: <error>; actions skipped`
+  when the file does not parse.
