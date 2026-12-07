@@ -1,9 +1,10 @@
 ---
 title: "Cockpit: quote the title in cmd frontmatter, cap the name slug"
-status: ready
+status: done
 created: 2026-12-07
 specs:
   - docs/specs/concepts/command-lifecycle.md
+attempts: 1
 ---
 
 ## Context

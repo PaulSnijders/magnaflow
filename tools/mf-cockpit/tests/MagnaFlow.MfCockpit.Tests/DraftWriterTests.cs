@@ -17,7 +17,7 @@ public class DraftWriterTests
         Assert.True(File.Exists(result.FilePath));
         var content = File.ReadAllText(result.FilePath);
         Assert.Contains("status: draft", content);
-        Assert.Contains("title: Add export button", content);
+        Assert.Contains("title: \"Add export button\"", content);
         Assert.Contains("created: 2026-07-13", content);
 
         var commit = Assert.Single(git.Commits);
@@ -140,6 +140,93 @@ public class DraftWriterTests
         var outcome = await writer.FlipToReadyAsync(project.Root, "9999-nope");
 
         Assert.Equal(DraftWriter.ReadyOutcome.NotFound, outcome);
+    }
+
+    // docs/specs/concepts/command-lifecycle.md "cmd frontmatter": every cmd file the cockpit
+    // creates parses, whatever the title — and the title reads back unchanged.
+    public static TheoryData<string> AwkwardTitles => new()
+    {
+        "Cockpit chat: make it blue",
+        "# not a comment",
+        "\"quoted\" start",
+        "back\\slash",
+    };
+
+    private static CmdFileLite ParseBack(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var id = name.Replace("-cmd-", "-");
+        var (cmd, error) = CmdFileLite.Parse(path, id);
+        Assert.Null(error);
+        Assert.NotNull(cmd);
+        return cmd;
+    }
+
+    [Theory]
+    [MemberData(nameof(AwkwardTitles))]
+    public async Task CreateDraftAsync_writes_a_parseable_file_for_any_title(string title)
+    {
+        using var project = new TempProject();
+        var writer = new DraftWriter(new FakeGitClient(), new FakeClock());
+
+        var result = await writer.CreateDraftAsync(project.Root, title, "body", group: null, specs: null);
+
+        var cmd = ParseBack(result.FilePath);
+        Assert.Equal(title, cmd.Title);
+        Assert.Equal(CmdStatus.Draft, cmd.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(AwkwardTitles))]
+    public async Task CreateReadyAsync_writes_a_parseable_file_for_any_title(string title)
+    {
+        using var project = new TempProject();
+        var writer = new DraftWriter(new FakeGitClient(), new FakeClock());
+
+        var result = await writer.CreateReadyAsync(project.Root, title, "body");
+
+        var cmd = ParseBack(result.FilePath);
+        Assert.Equal(title, cmd.Title);
+        Assert.Equal(CmdStatus.Ready, cmd.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(AwkwardTitles))]
+    public async Task CreateFollowUpAsync_writes_a_parseable_file_for_any_title(string title)
+    {
+        using var project = new TempProject();
+        var writer = new DraftWriter(new FakeGitClient(), new FakeClock());
+        var parent = await writer.CreateDraftAsync(project.Root, title, "body", group: null, specs: null);
+
+        var (outcome, result) = await writer.CreateFollowUpAsync(project.Root, parent.Id, "feedback", slug: null);
+
+        Assert.Equal(DraftWriter.FollowUpOutcome.Ok, outcome);
+        var cmd = ParseBack(result!.FilePath);
+        Assert.Equal($"{title} (follow-up)", cmd.Title);
+    }
+
+    [Theory]
+    [InlineData("plain", "\"plain\"")]
+    [InlineData("a: b", "\"a: b\"")]
+    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
+    [InlineData("back\\slash", "\"back\\\\slash\"")]
+    [InlineData("two\r\nlines\nhere", "\"two lines here\"")]
+    public void YamlQuote_escapes_and_keeps_one_line(string value, string expected)
+    {
+        Assert.Equal(expected, CmdFileLite.YamlQuote(value));
+    }
+
+    [Fact]
+    public void WriteDraft_title_with_a_line_break_reads_back_as_one_line()
+    {
+        using var project = new TempProject();
+        var path = Path.Combine(project.PromptsDir, "0001-cmd-x.md");
+        CmdFileLite.WriteDraft(path, "first: line\nsecond # line", "body", "2026-12-07", null, null);
+
+        var (cmd, error) = CmdFileLite.Parse(path, "0001-x");
+
+        Assert.Null(error);
+        Assert.Equal("first: line second # line", cmd!.Title);
     }
 
     private static string WriteParentWithFields(TempProject project, string id, string status = "done")

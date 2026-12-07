@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MagnaFlow.MfCockpit.Prompts;
 
 namespace MagnaFlow.MfCockpit.Tests;
@@ -97,6 +98,36 @@ public class LaneScannerTests
     [InlineData("  messy!! Title__here  ", "messy-title-here")]
     [InlineData("###", "untitled")]
     public void Slugify_produces_a_valid_id_name(string title, string expected)
+    {
+        Assert.Equal(expected, LaneScanner.Slugify(title));
+    }
+
+    [Fact]
+    public void Slugify_caps_a_long_title_at_60_on_a_word_boundary()
+    {
+        var title = string.Join(' ', Enumerable.Repeat("chatty", 15)).Substring(0, 100);
+        var full = Regex.Replace(title, "[^a-z0-9]+", "-").Trim('-');
+
+        var slug = LaneScanner.Slugify(title);
+
+        Assert.True(slug.Length <= 60, slug);
+        Assert.False(slug.EndsWith('-'));
+        Assert.StartsWith(slug, full);
+        Assert.Equal('-', full[slug.Length]);
+    }
+
+    [Fact]
+    public void Slugify_hard_cuts_one_long_word()
+    {
+        var slug = LaneScanner.Slugify(new string('a', 80));
+
+        Assert.Equal(new string('a', 60), slug);
+    }
+
+    [Theory]
+    [InlineData("!!!", "untitled")]
+    [InlineData("Add export button", "add-export-button")]
+    public void Slugify_keeps_short_titles_and_the_untitled_fallback(string title, string expected)
     {
         Assert.Equal(expected, LaneScanner.Slugify(title));
     }

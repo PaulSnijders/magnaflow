@@ -95,7 +95,7 @@ public sealed class CmdFileLite
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
         var sb = new StringBuilder();
         sb.AppendLine("---");
-        sb.AppendLine($"title: {title}");
+        sb.AppendLine($"title: {YamlQuote(title)}");
         sb.AppendLine($"status: {status.ToYaml()}");
         sb.AppendLine("attempts: 0");
         if (!string.IsNullOrWhiteSpace(branch))
@@ -118,6 +118,16 @@ public sealed class CmdFileLite
         sb.Append(body.Trim());
         sb.AppendLine();
         File.WriteAllText(filePath, sb.ToString());
+    }
+
+    /// <summary>A YAML double-quoted scalar for a one-line free-text value (the title):
+    /// <c>\</c> and <c>"</c> escaped, every line break (CRLF, CR, LF, NEL, LS, PS) replaced by
+    /// one space — so a title with <c>: </c>, <c>#</c> or a leading quote stays valid YAML
+    /// (docs/specs/concepts/command-lifecycle.md "cmd frontmatter").</summary>
+    public static string YamlQuote(string value)
+    {
+        var oneLine = Regex.Replace(value, "\r\n|[\r\n\u0085\u2028\u2029]", " ");
+        return "\"" + oneLine.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     }
 
     /// <summary>Rewrites only the status: value inside the frontmatter block — the same file's

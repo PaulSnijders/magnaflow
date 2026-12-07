@@ -132,13 +132,22 @@ public static class LaneScanner
         return null;
     }
 
+    public const int MaxSlugLength = 60;
+
     /// <summary>Slugifies a title into the "name" half of an id: lowercase, non [a-z0-9] runs
-    /// collapsed to a single hyphen, leading/trailing hyphens trimmed (must satisfy the same
+    /// collapsed to a single hyphen, capped at 60 characters on a word boundary, leading/trailing hyphens trimmed (must satisfy the same
     /// [a-z0-9-]+ shape the worker controller's own scanner requires).</summary>
     public static string Slugify(string title)
     {
         var lowered = title.Trim().ToLowerInvariant();
         var slug = Regex.Replace(lowered, @"[^a-z0-9]+", "-").Trim('-');
+        if (slug.Length > MaxSlugLength)
+        {
+            // docs/specs/concepts/command-lifecycle.md "Name from a title": cut at the last '-'
+            // at or before position 60, a hard cut when there is none.
+            var cut = slug.LastIndexOf('-', MaxSlugLength);
+            slug = (cut > 0 ? slug[..cut] : slug[..MaxSlugLength]).Trim('-');
+        }
         return string.IsNullOrEmpty(slug) ? "untitled" : slug;
     }
 }

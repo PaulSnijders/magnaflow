@@ -31,6 +31,31 @@ public class CmdFileTests : IDisposable
         """;
 
     [Fact]
+    public void Parse_AcceptsADoubleQuotedTitleWithAColon()
+    {
+        // The form the cockpit writes (docs/specs/concepts/command-lifecycle.md "cmd frontmatter").
+        const string cockpitCmd =
+            """
+            ---
+            title: "Cockpit chat: make it \\ \"blue\""
+            status: ready
+            attempts: 0
+            created: 2026-12-07
+            ---
+
+            Make it blue.
+            """;
+        var path = _project.WriteCmd("0001-cockpit-chat-make-it-blue", cockpitCmd);
+
+        var (cmd, error) = CmdFile.Parse(path, "0001-cockpit-chat-make-it-blue");
+
+        Assert.Null(error);
+        Assert.NotNull(cmd);
+        Assert.Equal("Cockpit chat: make it \\ \"blue\"", cmd.Title);
+        Assert.Equal(CmdStatus.Ready, cmd.Status);
+    }
+
+    [Fact]
     public void Parse_ReadsAllFrontmatterFields()
     {
         var path = _project.WriteCmd("0001-project-setup", FullCmd);
