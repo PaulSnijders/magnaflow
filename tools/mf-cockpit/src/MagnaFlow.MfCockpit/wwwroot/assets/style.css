@@ -461,6 +461,41 @@ h3 { display: flex; align-items: center; gap: 0.3em; font-size: 0.95rem; }
 .chat-msg.agent > *:first-child { margin-top: 0; }
 .chat-msg.agent > *:last-child { margin-bottom: 0; }
 
+/* chat.md#layout: the chat list on the left, the conversation fills the rest. */
+.chat-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.chat-menu { display: flex; flex-direction: column; gap: 0.5rem; position: sticky; top: 0.5rem; max-height: 85vh; overflow-y: auto; }
+.chat-menu-toggle { display: none; }
+.chat-list { list-style: none; margin: 0; padding: 0; }
+.chat-list li a {
+  display: flex; flex-direction: column; gap: 0.1rem;
+  padding: 0.4rem 0.6rem; border-radius: 6px; text-decoration: none; color: inherit;
+}
+.chat-list li a:hover { background: var(--panel); }
+.chat-list li.current a { background: var(--panel); border-left: 3px solid var(--lava); }
+.chat-list-title { overflow-wrap: anywhere; }
+.chat-list-time { font-size: 0.78rem; }
+.chat-main { min-width: 0; }
+@media (max-width: 640px) {
+  .chat-layout { grid-template-columns: minmax(0, 1fr); }
+  .chat-menu-toggle { display: block; }
+  .chat-menu { display: none; position: static; max-height: none; }
+  .chat-menu.open { display: flex; }
+}
+
+/* chat.md#working-state: indicator, ticking time, the agent's current step; the total after. */
+.chat-working { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; font-size: 0.85rem; }
+.chat-spinner {
+  width: 0.8em; height: 0.8em; border-radius: 50%;
+  border: 2px solid var(--border); border-top-color: var(--lava);
+  animation: chat-spin 0.9s linear infinite;
+}
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+.chat-elapsed { font-variant-numeric: tabular-nums; }
+.chat-tool { flex-basis: 100%; font-size: 0.8rem; overflow-wrap: anywhere; }
+.chat-time { font-size: 0.78rem; margin-top: -0.5rem; }
+.chat-notice { font-size: 0.85rem; }
+.chat-context { font-size: 0.8rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .busy-banner {
   background: var(--lava-deep);
   border: 1px solid var(--lava);

@@ -98,7 +98,9 @@ public sealed record CreateDraftRequest(string Title, string? Body, string? Grou
 
 public sealed record CreateDraftResponse(string Id, string Path);
 
-public sealed record ChatRequest(string Message, string? ChatId);
+public sealed record ChatRequest(string Message, string? ChatId, string? Title);
+
+public sealed record ChatBuildRequest(string? ChatId);
 
 public sealed record FollowUpRequest(string Feedback, string? Slug);
 

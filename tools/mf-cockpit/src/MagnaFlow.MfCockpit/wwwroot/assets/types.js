@@ -294,14 +294,44 @@
  */
 
 /**
- * @typedef {object} ChatFrame  One `data:` frame of POST /api/projects/{name}/chat.
- * @property {"start" | "line" | "done"} type
+ * @typedef {object} ChatFrame  One `data:` frame of POST /api/projects/{name}/chat and .../chat/build.
+ * @property {"start" | "notice" | "line" | "done"} type
  * @property {string} [chatId]
- * @property {string} [text]  "line": one raw stream-json line
+ * @property {string} [text]  "line": one raw stream-json line; "notice": a one-line cockpit remark
  * @property {string | null} [finalText]  "done"
  * @property {boolean} [timedOut]  "done"
  * @property {string | null} [sessionId]  "done"
  * @property {number} [exitCode]  "done"
+ * @property {number} [durationMs]  "done": the whole request, server-timed
+ * @property {string | null} [commandId]  "done" of a build: the ready command it created
+ * @property {string | null} [buildError]  "done" of a build: one line, why nothing was created
+ */
+
+/**
+ * @typedef {object} ChatListItem  GET /api/projects/{name}/chats, one row (newest first).
+ * @property {string} id
+ * @property {string} title
+ * @property {string} updated  ISO 8601
+ */
+
+/**
+ * @typedef {object} StoredChatMessage  One entry of a stored chat's `messages`.
+ * @property {"user" | "agent" | "notice"} role
+ * @property {string} [text]  user and notice
+ * @property {string | null} [markdown]  agent: the reply, null when there was none
+ * @property {boolean} [timedOut]  agent
+ * @property {number} [durationMs]  agent
+ */
+
+/**
+ * @typedef {object} StoredChat  GET /api/projects/{name}/chats/{chatId}.
+ * @property {string} id
+ * @property {string} title
+ * @property {string | null} sessionId
+ * @property {string} created
+ * @property {string} updated
+ * @property {StoredChatMessage[]} messages
+ * @property {string[]} commands  ids of the commands Build this created, oldest first
  */
 
 export {};

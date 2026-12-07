@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using MagnaFlow.MfCockpit.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -74,14 +77,212 @@ public class ChatE2ETests : IDisposable
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"took {stopwatch.Elapsed} — timeout did not kill the process promptly");
     }
 
-    private sealed record ChatResult(string? ChatId, string? SessionId, string? FinalText, bool TimedOut, List<string> LineFrames);
+    // ---- history, resume fallback and Build this (0042) ----
+    // A POSIX shell stub written per test: these run on Linux (where the live worker builds and
+    // tests) and skip on Windows, the mirror image of the .cmd fixtures above. Its behaviour is
+    // read from a "mode" file next to it, so one test can switch it between requests.
 
-    private static async Task<ChatResult> SendChatAsync(HttpClient client, string message, string? chatId, TimeSpan? overallTimeout = null)
+    private string WriteShellStub()
+    {
+        var dir = Path.Combine(_project.Root, "stub");
+        Directory.CreateDirectory(dir);
+        var stub = Path.Combine(dir, "chat-stub.sh");
+        File.WriteAllText(stub, """
+            #!/bin/sh
+            RESUMED=""
+            while [ $# -gt 0 ]; do
+              if [ "$1" = "--resume" ]; then RESUMED="$2"; fi
+              shift
+            done
+            cat > /dev/null
+            MODE=$(cat "$(dirname "$0")/mode" 2>/dev/null)
+            printf '%s\n' '{"type":"system","subtype":"init"}'
+            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
+            if [ -n "$RESUMED" ] && [ "$MODE" = "failresume" ]; then
+              echo "No conversation found with session ID: $RESUMED" >&2
+              exit 1
+            fi
+            case "$MODE" in
+              build) printf '%s\n' '{"type":"result","subtype":"success","session_id":"stub-session-001","result":"# Blue header\n\nMake the header blue. Done when it is blue."}' ;;
+              buildnotitle) printf '%s\n' '{"type":"result","subtype":"success","session_id":"stub-session-001","result":"  \n  "}' ;;
+              *)
+                if [ -n "$RESUMED" ]; then
+                  printf '%s\n' '{"type":"result","subtype":"success","session_id":"'"$RESUMED"'","result":"resumed reply","resumed_from":"'"$RESUMED"'"}'
+                else
+                  printf '%s\n' '{"type":"result","subtype":"success","session_id":"stub-session-002","result":"first reply"}'
+                fi ;;
+            esac
+            exit 0
+            """.Replace("\r\n", "\n"));
+        File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        CockpitFactory.WriteConfig(_configPath, (stub, TimeoutMinutes: 1.0), ("proj", _project.Root));
+        return dir;
+    }
+
+    private static void SetMode(string stubDir, string mode) => File.WriteAllText(Path.Combine(stubDir, "mode"), mode);
+
+    [Fact]
+    public async Task A_chat_survives_a_cockpit_restart_and_still_resumes()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        WriteShellStub();
+
+        ChatResult first;
+        using (var factory = new CockpitFactory(_configPath))
+        using (var client = factory.CreateClient())
+            first = await SendChatAsync(client, "Context: page\n\nhello", chatId: null, title: "hello");
+
+        Assert.Equal("stub-session-002", first.SessionId);
+        Assert.Matches("^[0-9a-f]{32}$", first.ChatId);
+        Assert.True(first.DurationMs >= 0);
+
+        using var factory2 = new CockpitFactory(_configPath);
+        using var client2 = factory2.CreateClient();
+        var second = await SendChatAsync(client2, "again", first.ChatId);
+
+        Assert.Equal("resumed reply", second.FinalText);
+        Assert.Contains(second.LineFrames, l => l.Contains("\"resumed_from\":\"stub-session-002\""));
+
+        var chat = await client2.GetFromJsonAsync<JsonElement>($"/api/projects/proj/chats/{first.ChatId}");
+        Assert.Equal("hello", chat.GetProperty("title").GetString());
+        Assert.Equal("stub-session-002", chat.GetProperty("sessionId").GetString());
+        var messages = chat.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(["user", "agent", "user", "agent"], messages.Select(m => m.GetProperty("role").GetString()));
+        Assert.Equal("Context: page\n\nhello", messages[0].GetProperty("text").GetString());
+        Assert.Equal("first reply", messages[1].GetProperty("markdown").GetString());
+        Assert.True(messages[1].GetProperty("durationMs").GetInt64() >= 0);
+        Assert.False(messages[1].GetProperty("timedOut").GetBoolean());
+        Assert.Equal(0, chat.GetProperty("commands").GetArrayLength());
+
+        var list = await client2.GetFromJsonAsync<JsonElement>("/api/projects/proj/chats");
+        var item = Assert.Single(list.EnumerateArray());
+        Assert.Equal(first.ChatId, item.GetProperty("id").GetString());
+        Assert.Equal("hello", item.GetProperty("title").GetString());
+        Assert.True(item.TryGetProperty("updated", out _));
+    }
+
+    [Fact]
+    public async Task A_lost_session_gives_a_notice_and_one_fresh_run()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        var stubDir = WriteShellStub();
+        using var factory = new CockpitFactory(_configPath);
+        using var client = factory.CreateClient();
+
+        var first = await SendChatAsync(client, "hello", chatId: null);
+        SetMode(stubDir, "failresume");
+        var second = await SendChatAsync(client, "again", first.ChatId);
+
+        Assert.Single(second.Notices);
+        Assert.Equal("first reply", second.FinalText); // the fresh run, without --resume
+        Assert.Equal("stub-session-002", second.SessionId);
+
+        var chat = await client.GetFromJsonAsync<JsonElement>($"/api/projects/proj/chats/{first.ChatId}");
+        Assert.Equal(["user", "agent", "user", "notice", "agent"],
+            chat.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("role").GetString()));
+    }
+
+    [Fact]
+    public async Task Chat_ids_are_checked_on_every_endpoint()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        WriteShellStub();
+        using var factory = new CockpitFactory(_configPath);
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/projects/proj/chats/abc")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/projects/proj/chats/ABC")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/projects/nope/chats")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/projects/proj/chat", new { message = "hi", chatId = "../x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync("/api/projects/proj/chat/build", new { chatId = "Not-Valid" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/projects/proj/chat/build", new { chatId = "abc" })).StatusCode);
+        Assert.Equal("[]", await client.GetStringAsync("/api/projects/proj/chats"));
+    }
+
+    [Fact]
+    public async Task Build_this_creates_a_ready_command_wakes_the_watcher_and_records_the_id()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        var stubDir = WriteShellStub();
+        var git = new FakeGitClient();
+        using var factory = new CockpitFactory(_configPath, s => s.AddSingleton<IGitClient>(git));
+        using var client = factory.CreateClient();
+
+        var first = await SendChatAsync(client, "make the header blue", chatId: null);
+        SetMode(stubDir, "build");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+
+        Assert.Null(build.BuildError);
+        Assert.Equal("0002-blue-header", build.CommandId);
+        var cmd = File.ReadAllText(_project.CmdPath("0002-blue-header"));
+        Assert.Contains("status: ready", cmd);
+        Assert.Contains("Make the header blue. Done when it is blue.", cmd);
+        Assert.Equal("cockpit: create ready 0002-blue-header", Assert.Single(git.Commits).Message);
+        Assert.True(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
+
+        var chat = await client.GetFromJsonAsync<JsonElement>($"/api/projects/proj/chats/{first.ChatId}");
+        Assert.Equal(["0002-blue-header"], chat.GetProperty("commands").EnumerateArray().Select(c => c.GetString()));
+        var messages = chat.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal("Build this", messages[2].GetProperty("text").GetString());
+        Assert.Equal("agent", messages[3].GetProperty("role").GetString());
+    }
+
+    [Fact]
+    public async Task Build_this_without_a_title_gives_a_build_error_and_writes_nothing()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        var stubDir = WriteShellStub();
+        var git = new FakeGitClient();
+        using var factory = new CockpitFactory(_configPath, s => s.AddSingleton<IGitClient>(git));
+        using var client = factory.CreateClient();
+
+        var first = await SendChatAsync(client, "make the header blue", chatId: null);
+        SetMode(stubDir, "buildnotitle");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+
+        Assert.Null(build.CommandId);
+        Assert.False(string.IsNullOrEmpty(build.BuildError));
+        Assert.Empty(git.Commits);
+        Assert.Single(Directory.GetFiles(_project.PromptsDir)); // only the fixture's 0001
+        Assert.False(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
+    }
+
+    [Fact]
+    public async Task Build_this_on_a_lost_session_does_not_retry_fresh()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        var stubDir = WriteShellStub();
+        var git = new FakeGitClient();
+        using var factory = new CockpitFactory(_configPath, s => s.AddSingleton<IGitClient>(git));
+        using var client = factory.CreateClient();
+
+        var first = await SendChatAsync(client, "make the header blue", chatId: null);
+        SetMode(stubDir, "failresume");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+
+        Assert.Equal("the agent session could not be resumed", build.BuildError);
+        Assert.Empty(build.Notices);
+        Assert.Empty(git.Commits);
+    }
+
+    private sealed record ChatResult(
+        string? ChatId, string? SessionId, string? FinalText, bool TimedOut, List<string> LineFrames,
+        List<string>? NoticeFrames = null, long DurationMs = -1, string? CommandId = null, string? BuildError = null)
+    {
+        public List<string> Notices => NoticeFrames ?? [];
+    }
+
+    private static async Task<ChatResult> SendChatAsync(
+        HttpClient client, string? message, string? chatId, TimeSpan? overallTimeout = null, string? title = null,
+        string path = "/api/projects/proj/chat")
     {
         using var cts = new CancellationTokenSource(overallTimeout ?? TimeSpan.FromSeconds(15));
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/projects/proj/chat")
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
-            Content = JsonContent.Create(new { message, chatId }),
+            Content = message is null ? JsonContent.Create(new { chatId }) : JsonContent.Create(new { message, chatId, title }),
         };
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         response.EnsureSuccessStatusCode();
@@ -94,6 +295,7 @@ public class ChatE2ETests : IDisposable
         string? finalText = null;
         var timedOut = false;
         var lineFrames = new List<string>();
+        var notices = new List<string>();
 
         string? line;
         while ((line = await reader.ReadLineAsync(cts.Token)) is not null)
@@ -107,6 +309,9 @@ public class ChatE2ETests : IDisposable
                 case "start":
                     chatIdOut = root.GetProperty("chatId").GetString();
                     break;
+                case "notice":
+                    notices.Add(root.GetProperty("text").GetString() ?? "");
+                    break;
                 case "line":
                     lineFrames.Add(root.GetProperty("text").GetString() ?? "");
                     break;
@@ -114,7 +319,10 @@ public class ChatE2ETests : IDisposable
                     sessionId = root.TryGetProperty("sessionId", out var sid) && sid.ValueKind == JsonValueKind.String ? sid.GetString() : null;
                     finalText = root.TryGetProperty("finalText", out var ft) && ft.ValueKind == JsonValueKind.String ? ft.GetString() : null;
                     timedOut = root.GetProperty("timedOut").GetBoolean();
-                    return new ChatResult(chatIdOut, sessionId, finalText, timedOut, lineFrames);
+                    return new ChatResult(chatIdOut, sessionId, finalText, timedOut, lineFrames, notices,
+                        root.GetProperty("durationMs").GetInt64(),
+                        root.TryGetProperty("commandId", out var cid) && cid.ValueKind == JsonValueKind.String ? cid.GetString() : null,
+                        root.TryGetProperty("buildError", out var be) && be.ValueKind == JsonValueKind.String ? be.GetString() : null);
             }
         }
 

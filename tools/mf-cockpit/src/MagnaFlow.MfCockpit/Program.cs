@@ -60,7 +60,7 @@ builder.Services.AddSingleton<IWatchControl>(sp => OperatingSystem.IsWindows()
 // (docs/prompts/0010). Their own write actions invalidate their project's entry.
 builder.Services.AddSingleton(sp => new TtlCache<ProjectGitInfoDto>(sp.GetRequiredService<IClock>(), TimeSpan.FromSeconds(3)));
 builder.Services.AddSingleton(sp => new TtlCache<RunStatusDto>(sp.GetRequiredService<IClock>(), TimeSpan.FromSeconds(3)));
-builder.Services.AddSingleton<ChatSessionStore>();
+builder.Services.AddSingleton<ChatStore>();
 builder.Services.AddSingleton<ScratchpadStore>();
 builder.Services.AddSingleton<ScratchpadFileStore>();
 builder.Services.AddSingleton<DraftWriter>();

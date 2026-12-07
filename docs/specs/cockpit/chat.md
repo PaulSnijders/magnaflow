@@ -53,9 +53,11 @@ writes text, the cockpit writes the command file.
 
 ## Stream contract
 
-`POST /api/projects/{name}/chat` with `{message, chatId?}` (an empty
-message is a 400; a `chatId` that is not 1–64 of `[a-z0-9]` is a 400)
-answers with an SSE stream of `data:` frames:
+`POST /api/projects/{name}/chat` with `{message, chatId?, title?}` (an
+empty message is a 400; a `chatId` that is not 1–64 of `[a-z0-9]` is a
+400) answers with an SSE stream of `data:` frames. `title` is the text
+the user typed, sent when the page prepended a context line; a new chat
+takes its title from `title`, else from `message`.
 
 - `{type: "start", chatId}`: first, always. A new `chatId` (32 hex
   characters) is minted when none was sent. A well-formed `chatId` the
@@ -140,7 +142,7 @@ queues the conversation as a `ready` command:
 
 1. `POST /api/projects/{name}/chat/build` with `{chatId}` answers with
    the same SSE frames as a message. A chat without a stored `sessionId`
-   is a 409.
+   is a 409, and so is a chat with no stored file.
 2. The server resumes the chat's agent session with a fixed prompt,
    owned by the cockpit: write a command for the conversation so far,
    the title alone on the first line, then a body a worker can execute
@@ -157,6 +159,11 @@ queues the conversation as a `ready` command:
    The chat stays open and records the id in `commands`.
 
 A failed build shows "Could not build: <buildError>" and creates nothing.
+A build whose resume fails does not retry in a fresh session (it would
+know nothing to build); its `buildError` says the session could not be
+resumed. One exception to "creates nothing": when the commit fails after
+the file was written, the `buildError` says the file was "written but
+not committed".
 There is no review step: the click is the human gate, and "roughly
 right" is the accepted quality (see the Why below).
 

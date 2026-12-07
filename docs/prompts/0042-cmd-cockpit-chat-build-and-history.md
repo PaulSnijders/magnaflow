@@ -1,10 +1,11 @@
 ---
 title: "Cockpit chat: prefill, Build this, working state and chat history"
-status: ready
+status: done
 created: 2026-12-07
 specs:
   - docs/specs/cockpit/chat.md
   - docs/specs/concepts/command-lifecycle.md
+attempts: 1
 ---
 
 ## Context
