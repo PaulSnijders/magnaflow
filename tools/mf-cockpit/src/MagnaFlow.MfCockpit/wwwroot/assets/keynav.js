@@ -69,10 +69,13 @@ function topEdge() {
   return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
 }
 
+/** Slack for sub-pixel layout: scrollIntoView can leave an edge a fraction of a pixel outside. */
+const EDGE_SLACK = 2;
+
 /** @param {Element} el */
 function inView(el) {
   const r = el.getBoundingClientRect();
-  return r.top >= topEdge() && r.bottom <= window.innerHeight && r.height > 0;
+  return r.top >= topEdge() - EDGE_SLACK && r.bottom <= window.innerHeight + EDGE_SLACK && r.height > 0;
 }
 
 /** @param {Element} el */
