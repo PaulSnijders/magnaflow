@@ -12,7 +12,7 @@ One command is up to four flat files sharing `NNNN-name`, the command id:
 
 | File | Written by | When |
 |---|---|---|
-| `NNNN-cmd-name.md` | human (or cockpit) | always; the anchor of the set |
+| `NNNN-cmd-name.md` | human (or cockpit, also on behalf of the chat) | always; the anchor of the set |
 | `NNNN-pln-name.md` | agent | only for a plan round with an open question, rewritten in place on re-plan |
 | `NNNN-qa-name.md` | worker appends questions, human answers | only once a question arose; later rounds append |
 | `NNNN-rst-name.md` | agent (worker fallback) | at a terminal outcome |
@@ -86,7 +86,8 @@ draft ─► ready ─► running ─► done
 
 | Transition | Actor |
 |---|---|
-| create `draft` | human or design session (by hand), cockpit (New draft, Follow-up) |
+| create `draft` | human or design session (by hand), cockpit (New draft, Follow-up, chat's Make this a command) |
+| create `ready` | human or design session (by hand), a prompt action, cockpit (chat's [Build this](../cockpit/chat.md#build-this): one click, one write) |
 | `draft → ready` | human by hand, or the cockpit's Ready button (exactly this one flip, 409 otherwise) |
 | `ready → running` | worker, as its first commit |
 | `running → questions / done / aborted` | worker only |
@@ -95,6 +96,9 @@ draft ─► ready ─► running ─► done
 | stuck `running → ready`, `aborted → ready` | human, by hand |
 
 - `draft` is invisible to every tool that executes; nothing executes it.
+- Creating a command directly as `ready` skips the draft review. The
+  cockpit does it only for Build this, where the click is the human
+  gate; the body is the agent's, unreviewed.
 - The worker runs only `ready`. A `running` command is refused with a
   hint that an earlier run was probably interrupted. Resetting it is a
   human decision.
@@ -122,7 +126,7 @@ Every transition is committed; files never move. Commit messages in use:
 | worker claim | `mf-worker: <id> -> running` |
 | worker pause / refusal | `mf-worker: <id> -> questions`, `mf-worker: <id> -> ready (<run command> stop failed)` |
 | worker terminal | `command <id>: <title>` (folded branchless run), else `mf-worker: <id> -> done\|aborted (N attempt(s))` |
-| cockpit | `cockpit: create draft <id>`, `cockpit: ready <id>`, `cockpit: create follow-up draft <id> (from <parent>)` |
+| cockpit | `cockpit: create draft <id>`, `cockpit: ready <id>`, `cockpit: create ready <id>`, `cockpit: create follow-up draft <id> (from <parent>)` |
 
 The conventions and [design](design.md#iii-git-is-the-database) say
 bookkeeping commits use the `lane:` prefix with `[skip ci]`. No tool does
@@ -135,4 +139,4 @@ on a work branch ([worker run](worker-run.md#branches)).
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/CmdFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/CmdStatus.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/PromptScanner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/PlnFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/QaFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/RstFile.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Prompts/DraftWriter.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Prompts/LaneScanner.cs
-Why: decisions/0005-worker-v0-2-direction.md, decisions/0015-rst-summary-line.md
+Why: decisions/0005-worker-v0-2-direction.md, decisions/0015-rst-summary-line.md, decisions/0023-chat-queues-ready-commands.md
