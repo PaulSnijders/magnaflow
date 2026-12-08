@@ -61,7 +61,9 @@ mf-run timeout never cuts a publish short. The row follows `building`
 through the normal refetch. Promote is refused (409) while a command is
 `running`, because the publish would read a tree the agent is editing,
 and while `state` is `building`. Start all and Stop all never touch
-stable. A project without `run.stable` gets the card, and the API
+stable, nor a service with
+[`keep_running`](../run/mf-run.md#keep-running); such a service has
+its own Start/Stop/Restart like any other. A project without `run.stable` gets the card, and the API
 response, it always had.
 
 ## Lane

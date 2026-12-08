@@ -14,7 +14,8 @@ mf-run promote [--project <path>]
 
 - `service`: act on one service; default all, in config order
   (`stop` and `restart` act in reverse order). The name `stable` acts
-  on the [stable instance](#stable-instance). "All" never includes it.
+  on the [stable instance](#stable-instance). "All" never includes it,
+  nor a service with [`keep_running: true`](#keep-running).
 - `--project`: project root holding `.magnaflow/config.yml`; default the
   current directory.
 - `--json`: `status` only; prints
@@ -22,13 +23,16 @@ mf-run promote [--project <path>]
   `portListening` are additive. Consumers reading only
   `name/running/pid/url` must keep working.
 - `status` lists the services, then `stable` when configured. Without a
-  service name its exit code is still the services' own; stable's entry
-  is informational. `status stable` exits by the stable process alone.
+  service name its exit code is the services' own that "all" covers;
+  the entries of stable and of `keep_running` services are
+  informational. `status <name>` exits by that process alone.
 - No `run:` block: every verb prints `no services configured`, exit 0.
   A console app with nothing to manage is the normal case. `promote`
   without `run.stable` prints `no stable instance configured`, exit 0.
   With only `run.stable`, the verbs without a name print the same `no
-  services configured`. `status` still lists stable.
+  services configured`. `status` still lists stable. When every service
+  has `keep_running: true`, `start`, `stop` and `restart` without a name
+  act on nothing and exit 0; `status` still lists them.
 
 ## Config
 
@@ -43,10 +47,24 @@ run:
       args: ["--urls", "http://0.0.0.0:5000"]      # optional, passed as argv
       workdir: src/App                # optional, default project root
       url: http://worker-1:5000       # optional; used only for the port check
+      keep_running: false             # optional, default false
 ```
 
 `command` and `workdir` both resolve against the project root, not
 against each other. A service named `stable` fails validation.
+`keep_running` must be a boolean; anything else fails validation.
+
+### keep_running {#keep-running}
+
+`true` takes the service out of "all".
+`start`, `stop` and `restart` without a name skip it, so a worker run
+(which calls them without a name) and the cockpit's Start all / Stop
+all never stop it. It is started and stopped only by name. Meant for a
+process that does not run from the build output the worker rewrites,
+e.g. a copied release a project's own action manages. A
+`keep_running` service whose exe lies in `bin/` will lock the build.
+`status --json` adds `keepRunning: true` to its entry (additive; absent
+when false).
 
 Optional, opt-in ([stable instance](#stable-instance)):
 
@@ -166,7 +184,9 @@ means the promote was interrupted, and `status` reports it as `failed`
 mf-worker spawns `mf-run stop` before a run and `mf-run start` after it,
 and `mf-run promote` after a branchless `done`, as separate processes,
 reading only the exit code
-([worker run](../concepts/worker-run.md#mf-run-around-the-run)). The
+([worker run](../concepts/worker-run.md#mf-run-around-the-run)). Those
+`stop`/`start` calls carry no service name, so `keep_running` services
+are not touched by a run. The
 cockpit spawns `promote` from its Run card. There is no library reference
 in either direction.
 
