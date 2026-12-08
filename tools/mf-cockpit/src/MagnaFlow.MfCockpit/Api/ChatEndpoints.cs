@@ -5,15 +5,14 @@ using MagnaFlow.MfCockpit.Config;
 using MagnaFlow.MfCockpit.Infrastructure;
 using MagnaFlow.MfCockpit.Models;
 using MagnaFlow.MfCockpit.Prompts;
-using MagnaFlow.MfCockpit.Watch;
 
 namespace MagnaFlow.MfCockpit.Api;
 
 /// <summary>
 /// The chat API (docs/specs/cockpit/chat.md): POST .../chat spawns the read-only chat agent and
 /// streams every raw output line as SSE; GET .../chats and .../chats/{chatId} read the stored
-/// history; POST .../chat/build resumes the chat's session with the cockpit's fixed build prompt
-/// and writes the reply as a ready command. Every chat is stored by <see cref="ChatStore"/>.
+/// history; POST .../chat/command resumes the chat's session with the cockpit's fixed command
+/// prompt and writes the reply as a draft command. Every chat is stored by <see cref="ChatStore"/>.
 /// </summary>
 public static class ChatEndpoints
 {
@@ -92,7 +91,7 @@ public static class ChatEndpoints
             return chat is null ? Results.NotFound() : Results.Ok(chat);
         });
 
-        app.MapPost("/api/projects/{name}/chat/build", async (string name, ChatBuildRequest request, HttpContext ctx,
+        app.MapPost("/api/projects/{name}/chat/command", async (string name, ChatCommandRequest request, HttpContext ctx,
             CockpitConfig config, ProjectRegistry registry, IChatRunner runner, ChatStore store, DraftWriter writer) =>
         {
             var project = ProjectResolver.Find(registry, name);
@@ -115,7 +114,7 @@ public static class ChatEndpoints
             var chat = store.Load(project.Path, chatId);
             if (chat?.SessionId is null)
             {
-                // No stored agent session (also: no stored chat at all) — nothing to build from.
+                // No stored agent session (also: no stored chat at all) — nothing to write a command from.
                 ctx.Response.StatusCode = StatusCodes.Status409Conflict;
                 return;
             }
@@ -125,10 +124,10 @@ public static class ChatEndpoints
             if (ctx.RequestAborted.IsCancellationRequested)
                 return;
 
-            chat.Messages.Add(ChatMessage.User("Build this"));
-            // No fresh-session fallback here: a fresh session knows nothing to build.
+            chat.Messages.Add(ChatMessage.User("Make this a command"));
+            // No fresh-session fallback here: a fresh session knows nothing to write.
             var result = await runner.RunAsync(
-                project.Path, ChatTurn.BuildPrompt, chat.SessionId,
+                project.Path, ChatTurn.CommandPrompt, chat.SessionId,
                 text => stream.TryWrite(new { type = "line", text }),
                 ctx.RequestAborted);
             var durationMs = stopwatch.ElapsedMilliseconds;
@@ -138,30 +137,36 @@ public static class ChatEndpoints
                 chat.SessionId = result.SessionId;
 
             string? commandId = null;
-            string? buildError = null;
+            string? commandError = null;
             if (result.TimedOut)
-                buildError = "the agent timed out";
+                commandError = "the agent timed out";
             else if (ctx.RequestAborted.IsCancellationRequested)
-                buildError = "cancelled";
+                commandError = "cancelled";
             else if (result.FinalText is null)
-                buildError = ChatTurn.ResumeFailedBuildError;
+                commandError = ChatTurn.ResumeFailedCommandError;
             else
             {
-                var parsed = ChatTurn.ParseBuild(result.FinalText);
+                var parsed = ChatTurn.ParseCommand(result.FinalText);
                 if (parsed.Error is not null)
-                    buildError = parsed.Error;
+                    commandError = parsed.Error;
                 else
                 {
                     try
                     {
-                        var created = await writer.CreateReadyAsync(project.Path, parsed.Title!, parsed.Body!);
+                        // A draft, as New draft writes it (decisions/0024): no wake, the human makes
+                        // it ready on the command page.
+                        var created = await writer.CreateDraftAsync(project.Path, parsed.Title!, parsed.Body!, group: null, specs: null);
                         commandId = created.Id;
                         chat.Commands.Add(created.Id);
-                        MfWatchWakeFile.Write(project.Path);
                     }
-                    catch (Exception ex) when (ex is GitException or ArgumentException or IOException)
+                    catch (GitException ex)
                     {
-                        buildError = OneLine(ex.Message);
+                        // CreateDraftAsync only runs git for the commit, after the file is written.
+                        commandError = $"written but not committed: {OneLine(ex.Message)}";
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or IOException)
+                    {
+                        commandError = OneLine(ex.Message);
                     }
                 }
             }
@@ -170,7 +175,7 @@ public static class ChatEndpoints
             stream.TryWrite(new
             {
                 type = "done", chatId, sessionId = result.SessionId, finalText = result.FinalText,
-                timedOut = result.TimedOut, exitCode = result.ExitCode, durationMs, commandId, buildError,
+                timedOut = result.TimedOut, exitCode = result.ExitCode, durationMs, commandId, commandError,
             });
         });
     }

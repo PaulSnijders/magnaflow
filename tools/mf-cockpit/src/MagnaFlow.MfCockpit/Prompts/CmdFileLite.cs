@@ -86,17 +86,16 @@ public sealed class CmdFileLite
     /// <summary>Writes a brand-new cmd file: a draft (write #1, ontwerp-v0.1.md "Invariant: buttons, not an actor").
     /// The optional branch/base/resume parameters exist for follow-up drafts (write #3, v0.2), which
     /// copy branch/base from the parent and set resume: from the parent's recorded session — a
-    /// plain new draft never passes them. status is draft except for the chat's Build this (write #4),
-    /// which writes ready.</summary>
+    /// plain new draft never passes them.</summary>
     public static void WriteDraft(
         string filePath, string title, string body, string createdIso, string? group, IReadOnlyList<string>? specs,
-        string? branch = null, string? @base = null, string? resume = null, CmdStatus status = CmdStatus.Draft)
+        string? branch = null, string? @base = null, string? resume = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
         var sb = new StringBuilder();
         sb.AppendLine("---");
         sb.AppendLine($"title: {YamlQuote(title)}");
-        sb.AppendLine($"status: {status.ToYaml()}");
+        sb.AppendLine("status: draft");
         sb.AppendLine("attempts: 0");
         if (!string.IsNullOrWhiteSpace(branch))
             sb.AppendLine($"branch: {branch}");

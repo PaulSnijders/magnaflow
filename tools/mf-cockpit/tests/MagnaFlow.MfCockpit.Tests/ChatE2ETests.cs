@@ -77,7 +77,7 @@ public class ChatE2ETests : IDisposable
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"took {stopwatch.Elapsed} — timeout did not kill the process promptly");
     }
 
-    // ---- history, resume fallback and Build this (0042) ----
+    // ---- history, resume fallback and Make this a command (0042, 0042C) ----
     // A POSIX shell stub written per test: these run on Linux (where the live worker builds and
     // tests) and skip on Windows, the mirror image of the .cmd fixtures above. Its behaviour is
     // read from a "mode" file next to it, so one test can switch it between requests.
@@ -196,14 +196,14 @@ public class ChatE2ETests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest,
             (await client.PostAsJsonAsync("/api/projects/proj/chat", new { message = "hi", chatId = "../x" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PostAsJsonAsync("/api/projects/proj/chat/build", new { chatId = "Not-Valid" })).StatusCode);
+            (await client.PostAsJsonAsync("/api/projects/proj/chat/command", new { chatId = "Not-Valid" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
-            (await client.PostAsJsonAsync("/api/projects/proj/chat/build", new { chatId = "abc" })).StatusCode);
+            (await client.PostAsJsonAsync("/api/projects/proj/chat/command", new { chatId = "abc" })).StatusCode);
         Assert.Equal("[]", await client.GetStringAsync("/api/projects/proj/chats"));
     }
 
     [Fact]
-    public async Task Build_this_creates_a_ready_command_wakes_the_watcher_and_records_the_id()
+    public async Task Make_this_a_command_creates_a_draft_without_waking_and_records_the_id()
     {
         if (OperatingSystem.IsWindows()) return; // shell stub
         var stubDir = WriteShellStub();
@@ -213,25 +213,25 @@ public class ChatE2ETests : IDisposable
 
         var first = await SendChatAsync(client, "make the header blue", chatId: null);
         SetMode(stubDir, "build");
-        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/command");
 
-        Assert.Null(build.BuildError);
+        Assert.Null(build.CommandError);
         Assert.Equal("0002-blue-header", build.CommandId);
         var cmd = File.ReadAllText(_project.CmdPath("0002-blue-header"));
-        Assert.Contains("status: ready", cmd);
+        Assert.Contains("status: draft", cmd);
         Assert.Contains("Make the header blue. Done when it is blue.", cmd);
-        Assert.Equal("cockpit: create ready 0002-blue-header", Assert.Single(git.Commits).Message);
-        Assert.True(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
+        Assert.Equal("cockpit: create draft 0002-blue-header", Assert.Single(git.Commits).Message);
+        Assert.False(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
 
         var chat = await client.GetFromJsonAsync<JsonElement>($"/api/projects/proj/chats/{first.ChatId}");
         Assert.Equal(["0002-blue-header"], chat.GetProperty("commands").EnumerateArray().Select(c => c.GetString()));
         var messages = chat.GetProperty("messages").EnumerateArray().ToList();
-        Assert.Equal("Build this", messages[2].GetProperty("text").GetString());
+        Assert.Equal("Make this a command", messages[2].GetProperty("text").GetString());
         Assert.Equal("agent", messages[3].GetProperty("role").GetString());
     }
 
     [Fact]
-    public async Task Build_this_without_a_title_gives_a_build_error_and_writes_nothing()
+    public async Task Make_this_a_command_without_a_title_gives_a_command_error_and_writes_nothing()
     {
         if (OperatingSystem.IsWindows()) return; // shell stub
         var stubDir = WriteShellStub();
@@ -241,17 +241,17 @@ public class ChatE2ETests : IDisposable
 
         var first = await SendChatAsync(client, "make the header blue", chatId: null);
         SetMode(stubDir, "buildnotitle");
-        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/command");
 
         Assert.Null(build.CommandId);
-        Assert.False(string.IsNullOrEmpty(build.BuildError));
+        Assert.False(string.IsNullOrEmpty(build.CommandError));
         Assert.Empty(git.Commits);
         Assert.Single(Directory.GetFiles(_project.PromptsDir)); // only the fixture's 0001
         Assert.False(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
     }
 
     [Fact]
-    public async Task Build_this_on_a_lost_session_does_not_retry_fresh()
+    public async Task Make_this_a_command_on_a_lost_session_does_not_retry_fresh()
     {
         if (OperatingSystem.IsWindows()) return; // shell stub
         var stubDir = WriteShellStub();
@@ -261,16 +261,33 @@ public class ChatE2ETests : IDisposable
 
         var first = await SendChatAsync(client, "make the header blue", chatId: null);
         SetMode(stubDir, "failresume");
-        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/build");
+        var build = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/command");
 
-        Assert.Equal("the agent session could not be resumed", build.BuildError);
+        Assert.Equal("the agent session could not be resumed", build.CommandError);
         Assert.Empty(build.Notices);
         Assert.Empty(git.Commits);
     }
 
+    [Fact]
+    public async Task Make_this_a_command_reports_written_but_not_committed_when_the_commit_fails()
+    {
+        if (OperatingSystem.IsWindows()) return; // shell stub
+        var stubDir = WriteShellStub();
+        var git = new FakeGitClient { ThrowOnCommit = true };
+        using var factory = new CockpitFactory(_configPath, s => s.AddSingleton<IGitClient>(git));
+        using var client = factory.CreateClient();
+
+        var first = await SendChatAsync(client, "make the header blue", chatId: null);
+        SetMode(stubDir, "build");
+        var result = await SendChatAsync(client, null, first.ChatId, path: "/api/projects/proj/chat/command");
+
+        Assert.Null(result.CommandId);
+        Assert.StartsWith("written but not committed", result.CommandError);
+    }
+
     private sealed record ChatResult(
         string? ChatId, string? SessionId, string? FinalText, bool TimedOut, List<string> LineFrames,
-        List<string>? NoticeFrames = null, long DurationMs = -1, string? CommandId = null, string? BuildError = null)
+        List<string>? NoticeFrames = null, long DurationMs = -1, string? CommandId = null, string? CommandError = null)
     {
         public List<string> Notices => NoticeFrames ?? [];
     }
@@ -322,7 +339,7 @@ public class ChatE2ETests : IDisposable
                     return new ChatResult(chatIdOut, sessionId, finalText, timedOut, lineFrames, notices,
                         root.GetProperty("durationMs").GetInt64(),
                         root.TryGetProperty("commandId", out var cid) && cid.ValueKind == JsonValueKind.String ? cid.GetString() : null,
-                        root.TryGetProperty("buildError", out var be) && be.ValueKind == JsonValueKind.String ? be.GetString() : null);
+                        root.TryGetProperty("commandError", out var be) && be.ValueKind == JsonValueKind.String ? be.GetString() : null);
             }
         }
 

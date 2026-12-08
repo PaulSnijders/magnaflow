@@ -1,12 +1,13 @@
 ---
 title: "Cockpit chat: one Make this a command button (agent-written draft), terminal-style layout, ready wakes the watcher"
-status: ready
+status: done
 created: 2026-12-08
 specs:
   - docs/specs/cockpit/chat.md
   - docs/specs/cockpit/command.md
   - docs/specs/cockpit/project.md
   - docs/specs/concepts/command-lifecycle.md
+attempts: 1
 ---
 
 ## Context

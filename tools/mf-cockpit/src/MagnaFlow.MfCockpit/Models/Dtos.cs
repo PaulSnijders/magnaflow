@@ -100,7 +100,7 @@ public sealed record CreateDraftResponse(string Id, string Path);
 
 public sealed record ChatRequest(string Message, string? ChatId, string? Title);
 
-public sealed record ChatBuildRequest(string? ChatId);
+public sealed record ChatCommandRequest(string? ChatId);
 
 public sealed record FollowUpRequest(string Feedback, string? Slug);
 

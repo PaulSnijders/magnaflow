@@ -3,8 +3,8 @@
 // the conversation, the chat list, the busy flag and the in-flight send live in `state`; the
 // streamed reply is one message object updated in place and re-rendered per frame (and once a
 // second for the working timer). The input box is UI state in the form. Read-only: the chat agent
-// never writes; "Make this a command" creates a draft through the same endpoint as everywhere
-// else, and "Build this" asks the server to write a ready command (chat.md#build-this).
+// never writes; "Make this a command" asks the server to have the agent write a command and puts
+// it in the lane as a draft (chat.md#make-this-a-command).
 // The conversation itself is stored by the server (.magnaflow/chat/<id>.json); the address
 // carries the chat id.
 import { html, render, useRef, useEffect, Breadcrumb, LiveBadge, Markdown, ctrlEnter } from "../ui.js";
@@ -14,13 +14,12 @@ import "../keynav.js";
 /** @typedef {import("../types.js").ChatFrame} ChatFrame */
 /** @typedef {import("../types.js").ChatListItem} ChatListItem */
 /** @typedef {import("../types.js").StoredChat} StoredChat */
-/** @typedef {import("../types.js").CreatedCommand} CreatedCommand */
 /** @typedef {import("../types.js").ProjectSummary} ProjectSummary */
 /** @typedef {import("../types.js").LiveState} LiveState */
 /**
  * @typedef {object} Message
- * @property {"user" | "agent" | "notice" | "queued"} role
- * @property {string} text  plain text: the user's message, a notice, the streaming preview, a fallback, or (queued) the command id
+ * @property {"user" | "agent" | "notice" | "drafted"} role
+ * @property {string} text  plain text: the user's message, a notice, the streaming preview, a fallback, or (drafted) the command id
  * @property {string | null} [markdown]  the final reply, rendered through md.js
  * @property {boolean} [timedOut]
  * @property {number | null} [durationMs]  the total time, shown under a finished reply
@@ -67,14 +66,23 @@ const state = {
 
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
 
-// Autoscroll follows the reply only while the reader is at the bottom of the log: scrolling up
-// mid-stream to reread something is not undone by the next frame. Sending always scrolls down.
+// The page scrolls as one (chat.md#layout), so autoscroll works on the window. It follows the
+// reply only while the reader is at the bottom of the page: scrolling up mid-stream to reread
+// something is not undone by the next frame. Sending always scrolls down.
 function rerender(/** @type {boolean} */ forceScroll = false) {
-  const log = document.getElementById("chat-log");
-  const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 8;
+  const root = document.documentElement;
+  const atBottom = innerHeight + scrollY >= root.scrollHeight - 8;
   render(html`<${Page} state=${state}/>`, mount);
-  const after = document.getElementById("chat-log");
-  if (after && (forceScroll || atBottom)) after.scrollTop = after.scrollHeight;
+  if (forceScroll || atBottom) scrollTo(0, root.scrollHeight);
+}
+
+/** The input grows with its text up to about 40% of the window, then scrolls inside itself. */
+function autoGrow(/** @type {HTMLTextAreaElement | null} */ el) {
+  if (!el) return;
+  el.style.height = "auto";
+  const max = 0.4 * innerHeight;
+  el.style.height = Math.min(el.scrollHeight, max) + "px";
+  el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
 }
 
 /** `0:42`, `12:05`. */
@@ -139,8 +147,11 @@ async function loadChats() {
   } catch { /* non-fatal: the menu just stays as it was */ }
 }
 
-/** Opens a stored chat (chat.md#history). "Queued as" lines go after each Build this reply that
- * produced a command, in the order of `commands`; any left over go last. */
+/** A user line that asked for a command: today's button, or 0042's "Build this" in older chats. */
+const COMMAND_LINES = ["Make this a command", "Build this"];
+
+/** Opens a stored chat (chat.md#history). "Drafted as" lines go after each Make this a command
+ * reply that produced a command, in the order of `commands`; any left over go last. */
 async function loadChat(/** @type {string} */ id) {
   try {
     /** @type {StoredChat} */
@@ -152,13 +163,13 @@ async function loadChat(/** @type {string} */ id) {
     for (const m of chat.messages || []) {
       if (m.role === "agent") {
         messages.push({ role: "agent", text: "", markdown: m.markdown ?? null, timedOut: !!m.timedOut, durationMs: m.durationMs ?? null });
-        if (prevUser === "Build this" && m.markdown && queue.length) messages.push({ role: "queued", text: /** @type {string} */ (queue.shift()) });
+        if (COMMAND_LINES.includes(prevUser) && m.markdown && queue.length) messages.push({ role: "drafted", text: /** @type {string} */ (queue.shift()) });
       } else {
         messages.push({ role: m.role === "notice" ? "notice" : "user", text: m.text || "" });
         if (m.role === "user") prevUser = m.text || "";
       }
     }
-    for (const q of queue) messages.push({ role: "queued", text: q });
+    for (const q of queue) messages.push({ role: "drafted", text: q });
     state.messages = messages;
     const lastAgent = [...messages].reverse().find((m) => m.role === "agent");
     state.lastAgentText = lastAgent?.markdown || "";
@@ -185,7 +196,7 @@ async function stream(url, body, agent) {
       body: JSON.stringify(body),
     });
     if (!res.ok || !res.body) {
-      throw new Error(res.status === 409 ? "this chat has no agent session to build from yet" : `${res.status} ${res.statusText}`);
+      throw new Error(res.status === 409 ? "this chat has no agent session to write a command from yet" : `${res.status} ${res.statusText}`);
     }
 
     const reader = res.body.getReader();
@@ -268,44 +279,27 @@ async function send(typed) {
   loadChats();
 }
 
-async function build() {
+async function makeCommand() {
   if (!chatId) return;
-  state.messages.push({ role: "user", text: "Build this" });
+  state.messages.push({ role: "user", text: "Make this a command" });
   /** @type {Message} */
   const agent = { role: "agent", text: "", startedAt: Date.now() };
   state.messages.push(agent);
   state.sending = true;
   rerender(true);
 
-  const done = await stream(`${base}/chat/build`, { chatId }, agent);
+  const done = await stream(`${base}/chat/command`, { chatId }, agent);
   if (done?.commandId) {
-    state.messages.push({ role: "queued", text: done.commandId });
+    state.messages.push({ role: "drafted", text: done.commandId });
   } else {
-    const reason = done ? (done.buildError || "no command was written") : agent.text.replace(/^error: /, "");
-    state.messages.push({ role: "notice", text: "Could not build: " + reason });
+    const reason = done ? (done.commandError || "no command was written") : agent.text.replace(/^error: /, "");
+    state.messages.push({ role: "notice", text: "Could not make a command: " + reason });
   }
-  // Make this a command takes the last reply, as after a reload (loadChat).
   if (done?.finalText) state.lastAgentText = done.finalText;
   state.sending = false;
   rerender(true);
   checkBusy();
   loadChats();
-}
-
-async function escalate() {
-  const title = prompt("Title for the new draft command:");
-  if (!title) return;
-  try {
-    /** @type {CreatedCommand} */
-    const result = await Cockpit.api(`${base}/commands`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, body: state.lastAgentText }),
-    });
-    location.href = commandHref(result.id);
-  } catch (err) {
-    alert(/** @type {Error} */ (err).message);
-  }
 }
 
 function commandHref(/** @type {string} */ id) {
@@ -330,8 +324,8 @@ function ReplyFooter({ m }) {
 function ChatMessage({ message: m }) {
   if (m.role === "user") return html`<div class="chat-msg user">${m.text}</div>`;
   if (m.role === "notice") return html`<div class="chat-notice muted">${m.text}</div>`;
-  if (m.role === "queued") {
-    return html`<div class="chat-notice" data-nav-row>Queued as <a href=${commandHref(m.text)}>${m.text}</a></div>`;
+  if (m.role === "drafted") {
+    return html`<div class="chat-notice" data-nav-row>Drafted as <a href=${commandHref(m.text)}>${m.text}</a></div>`;
   }
   // The rendered reply is itself the bubble, so `.chat-msg.agent > *:first-child` still reaches
   // the markdown's own first block. The time then sits just under the bubble.
@@ -341,8 +335,9 @@ function ChatMessage({ message: m }) {
   return [html`<div class="chat-msg agent">${m.text}</div>`, footer];
 }
 
-/** @param {{sending: boolean, canCommand: boolean, canBuild: boolean, ctx: string}} props */
-function ChatForm({ sending, canCommand, canBuild, ctx }) {
+/** The composer (chat.md#layout): sticks to the bottom of the window as the page's last item.
+ * @param {{sending: boolean, canCommand: boolean, ctx: string}} props */
+function ChatForm({ sending, canCommand, ctx }) {
   // Uncontrolled: the DOM keeps what is typed across every re-render, and submit reads it there.
   const inputRef = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
   useEffect(() => {
@@ -352,6 +347,7 @@ function ChatForm({ sending, canCommand, canBuild, ctx }) {
       prefillPending = "";
       inputRef.current.focus();
     }
+    autoGrow(inputRef.current);
   }, []);
   const onSubmit = (/** @type {Event} */ e) => {
     e.preventDefault();
@@ -359,6 +355,7 @@ function ChatForm({ sending, canCommand, canBuild, ctx }) {
     const message = el ? el.value.trim() : "";
     if (!el || !message || sending) return;
     el.value = "";
+    autoGrow(el);
     send(message);
   };
   // Ctrl+Enter sends (ontwerp-v0.5.md item 9), through the form so `required` holds.
@@ -367,15 +364,15 @@ function ChatForm({ sending, canCommand, canBuild, ctx }) {
     if (form) /** @type {HTMLFormElement} */ (form).requestSubmit();
   });
   return html`
-    ${ctx ? html`<div id="chat-context" class="chat-context muted">Context: ${ctx}</div>` : null}
-    <form id="chat-form" class="row" data-nav-row onSubmit=${onSubmit}>
+    <form id="chat-form" class="chat-composer" data-nav-row onSubmit=${onSubmit}>
+      ${ctx ? html`<div id="chat-context" class="chat-context muted">Context: ${ctx}</div>` : null}
       <textarea id="chat-input" rows="2" placeholder="Ask about this project…" required
-        ref=${inputRef} onKeyDown=${onKeyDown}></textarea>
-      <div>
+        ref=${inputRef} onKeyDown=${onKeyDown} onInput=${() => autoGrow(inputRef.current)}></textarea>
+      <div class="chat-composer-actions">
+        <button type="button" id="command-btn" class="secondary"
+          title="Have the agent write this conversation up as a draft command"
+          disabled=${!canCommand} onClick=${makeCommand}>Make this a command</button>
         <button type="submit" id="send-btn" title="Ctrl+Enter to send" disabled=${sending}>Send</button>
-        <button type="button" id="escalate-btn" class="secondary" disabled=${!canCommand} onClick=${escalate}>Make this a command</button>
-        <button type="button" id="build-btn" class="secondary" title="Queue this conversation as a ready command"
-          disabled=${!canBuild} onClick=${build}>Build this</button>
       </div>
     </form>`;
 }
@@ -398,7 +395,7 @@ function ChatMenu({ s }) {
 }
 
 function Page({ state: s }) {
-  const canCommand = !s.sending && !!s.lastAgentText;
+  const canCommand = !s.sending && !!s.lastAgentText && !!chatId;
   return html`
     <main>
       ${s.busy ? html`<div id="busy-banner" class="busy-banner">
@@ -417,7 +414,7 @@ function Page({ state: s }) {
                 <div data-nav-row><button type="button" onClick=${() => { location.href = chatHref(null); }}>New chat</button></div>`
             : html`
               <div class="chat-log" id="chat-log">${s.messages.map((/** @type {Message} */ m) => html`<${ChatMessage} message=${m}/>`)}</div>
-              <${ChatForm} sending=${s.sending} canCommand=${canCommand} canBuild=${canCommand && !!chatId} ctx=${s.ctx}/>`}
+              <${ChatForm} sending=${s.sending} canCommand=${canCommand} ctx=${s.ctx}/>`}
         </div>
       </div>
     </main>`;

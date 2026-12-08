@@ -3,6 +3,7 @@ using MagnaFlow.MfCockpit.Evidence;
 using MagnaFlow.MfCockpit.Infrastructure;
 using MagnaFlow.MfCockpit.Models;
 using MagnaFlow.MfCockpit.Prompts;
+using MagnaFlow.MfCockpit.Watch;
 
 namespace MagnaFlow.MfCockpit.Api;
 
@@ -53,7 +54,8 @@ public static class CommandsEndpoints
             }
         });
 
-        app.MapPost("/api/projects/{name}/commands/{id}/ready", async (string name, string id, ProjectRegistry registry, DraftWriter writer) =>
+        app.MapPost("/api/projects/{name}/commands/{id}/ready", async (string name, string id, ProjectRegistry registry, DraftWriter writer,
+            ILoggerFactory loggers) =>
         {
             var project = ProjectResolver.Find(registry, name);
             if (project is null)
@@ -62,6 +64,20 @@ public static class CommandsEndpoints
             try
             {
                 var outcome = await writer.FlipToReadyAsync(project.Path, id);
+                if (outcome == DraftWriter.ReadyOutcome.Ok)
+                {
+                    // Wake a running watcher so it picks the command up at once (command.md#header).
+                    // A failed wake is logged and never fails the flip, which is already committed.
+                    try
+                    {
+                        MfWatchWakeFile.Write(project.Path);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        loggers.CreateLogger("MagnaFlow.MfCockpit.Ready")
+                            .LogWarning("ready {Id}: could not write the wake file: {Error}", id, ex.Message);
+                    }
+                }
                 return outcome switch
                 {
                     DraftWriter.ReadyOutcome.Ok => Results.Ok(new { id, status = "ready" }),

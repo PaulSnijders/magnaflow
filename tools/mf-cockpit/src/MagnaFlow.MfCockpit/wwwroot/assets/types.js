@@ -294,7 +294,7 @@
  */
 
 /**
- * @typedef {object} ChatFrame  One `data:` frame of POST /api/projects/{name}/chat and .../chat/build.
+ * @typedef {object} ChatFrame  One `data:` frame of POST /api/projects/{name}/chat and .../chat/command.
  * @property {"start" | "notice" | "line" | "done"} type
  * @property {string} [chatId]
  * @property {string} [text]  "line": one raw stream-json line; "notice": a one-line cockpit remark
@@ -303,8 +303,8 @@
  * @property {string | null} [sessionId]  "done"
  * @property {number} [exitCode]  "done"
  * @property {number} [durationMs]  "done": the whole request, server-timed
- * @property {string | null} [commandId]  "done" of a build: the ready command it created
- * @property {string | null} [buildError]  "done" of a build: one line, why nothing was created
+ * @property {string | null} [commandId]  "done" of Make this a command: the draft it created
+ * @property {string | null} [commandError]  "done" of Make this a command: one line, why nothing was created
  */
 
 /**
@@ -331,7 +331,7 @@
  * @property {string} created
  * @property {string} updated
  * @property {StoredChatMessage[]} messages
- * @property {string[]} commands  ids of the commands Build this created, oldest first
+ * @property {string[]} commands  ids of the commands Make this a command created, oldest first
  */
 
 export {};

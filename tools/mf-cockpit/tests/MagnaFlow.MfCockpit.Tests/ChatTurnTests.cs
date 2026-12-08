@@ -10,9 +10,9 @@ public class ChatTurnTests
     [InlineData("**Blue header**\n\n## What\nBlue.", "Blue header", "## What\nBlue.")]
     [InlineData("\n\n  \n## **Title: Blue header**\r\n\r\nBody\r\n", "Blue header", "Body")]
     [InlineData("Here is the command:\nBody", "Here is the command:", "Body")]
-    public void ParseBuild_takes_the_first_non_empty_line_as_title(string text, string title, string body)
+    public void ParseCommand_takes_the_first_non_empty_line_as_title(string text, string title, string body)
     {
-        var parsed = ChatTurn.ParseBuild(text);
+        var parsed = ChatTurn.ParseCommand(text);
         Assert.Null(parsed.Error);
         Assert.Equal(title, parsed.Title);
         Assert.Equal(body, parsed.Body);
@@ -24,9 +24,9 @@ public class ChatTurnTests
     [InlineData("   \n  ")]
     [InlineData("# Only a title\n\n   ")]
     [InlineData("##\nbody")]
-    public void ParseBuild_without_title_or_body_is_an_error(string? text)
+    public void ParseCommand_without_title_or_body_is_an_error(string? text)
     {
-        var parsed = ChatTurn.ParseBuild(text);
+        var parsed = ChatTurn.ParseCommand(text);
         Assert.NotNull(parsed.Error);
     }
 

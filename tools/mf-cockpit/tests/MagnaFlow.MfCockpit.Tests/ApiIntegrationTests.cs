@@ -456,6 +456,7 @@ public class ApiIntegrationTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Contains("status: ready", File.ReadAllText(_project.CmdPath("0001-hello")));
+        Assert.False(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
     }
 
     [Fact]
@@ -472,6 +473,7 @@ public class ApiIntegrationTests : IDisposable
         response.EnsureSuccessStatusCode();
         Assert.Contains("status: ready", File.ReadAllText(_project.CmdPath("0001-hello")));
         Assert.Contains("cockpit: ready 0001-hello", string.Join('\n', _project.GitLog()));
+        Assert.True(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
     }
 
     [Fact]

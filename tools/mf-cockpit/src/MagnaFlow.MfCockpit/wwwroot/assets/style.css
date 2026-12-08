@@ -450,10 +450,30 @@ h3 { display: flex; align-items: center; gap: 0.3em; font-size: 0.95rem; }
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-height: 60vh;
-  overflow-y: auto;
   padding-bottom: 1rem;
 }
+
+/* chat.md#layout: the page scrolls as one; the composer is the conversation's last item and
+   sticks to the bottom of the window (sticky, not fixed, so it never covers the last message
+   once scrolled to the bottom). Solid background and a top border so text scrolling under it
+   does not show through. */
+.chat-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border);
+  padding: 0.75rem 0 1rem;
+}
+/* The keyboard-nav row tint (above) would make the composer see-through; tint over the solid bg. */
+.chat-composer[data-nav-row]:has(:focus-visible) {
+  background: linear-gradient(rgba(255, 140, 26, 0.12), rgba(255, 140, 26, 0.12)), var(--bg-raised);
+}
+.chat-composer textarea { resize: none; overflow-y: hidden; display: block; }
+.chat-composer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: stretch; gap: 0.5rem; }
 
 .chat-msg { padding: 0.6rem 0.8rem; border-radius: 8px; border: 1px solid var(--border); }
 .chat-msg.user { background: var(--panel); align-self: flex-end; max-width: 80%; white-space: pre-wrap; }
@@ -494,7 +514,7 @@ h3 { display: flex; align-items: center; gap: 0.3em; font-size: 0.95rem; }
 .chat-tool { flex-basis: 100%; font-size: 0.8rem; overflow-wrap: anywhere; }
 .chat-time { font-size: 0.78rem; margin-top: -0.5rem; }
 .chat-notice { font-size: 0.85rem; }
-.chat-context { font-size: 0.8rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-context { font-size: 0.8rem; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .busy-banner {
   background: var(--lava-deep);

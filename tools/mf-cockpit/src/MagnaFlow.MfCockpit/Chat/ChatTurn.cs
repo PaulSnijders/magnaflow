@@ -4,22 +4,25 @@ namespace MagnaFlow.MfCockpit.Chat;
 
 /// <summary>
 /// The chat's logic outside the endpoint lambdas (docs/specs/cockpit/chat.md): the resume
-/// fallback of a message and the Build this prompt and parser.
+/// fallback of a message and the Make this a command prompt and parser.
 /// </summary>
 public static partial class ChatTurn
 {
     public const string ResumeFailedNotice =
         "The earlier agent session could not be resumed; continuing in a fresh session.";
 
-    public const string ResumeFailedBuildError = "the agent session could not be resumed";
+    public const string ResumeFailedCommandError = "the agent session could not be resumed";
 
-    /// <summary>The fixed prompt Build this resumes the chat's session with (chat.md#build-this
-    /// step 2). Owned by the cockpit; the agent only writes text.</summary>
-    public const string BuildPrompt =
-        "Write a command for the conversation so far, for a worker that will implement it without " +
-        "this chat. Answer with the command only, no preamble and no closing remark: the title alone " +
-        "on the first line, then a blank line, then a body a worker can execute: what to change, why, " +
-        "and when it is done.";
+    /// <summary>The fixed prompt Make this a command resumes the chat's session with
+    /// (chat.md#make-this-a-command step 2). Owned by the cockpit; the agent only writes text,
+    /// the cockpit writes the cmd file and its frontmatter.</summary>
+    public const string CommandPrompt =
+        "Write a command for the work discussed in this conversation, for a worker that will " +
+        "implement it without seeing this chat, so include everything it needs to know. Follow the " +
+        "shape of the latest cmd files in docs/prompts/ (read a few of them first). Answer with the " +
+        "command only, no preamble and no closing remark, and no YAML frontmatter (the cockpit writes " +
+        "it): the title alone on the first line, then a blank line, then the body with these " +
+        "sections: context, what to change, what must not change, how to verify.";
 
     /// <summary>
     /// Runs one message. When it resumed a stored session and that run ended without a result,
@@ -47,21 +50,21 @@ public static partial class ChatTurn
         return await runner.RunAsync(projectRoot, message, null, onLine, cancellationToken);
     }
 
-    public sealed record BuildParse(string? Title, string? Body, string? Error);
+    public sealed record CommandParse(string? Title, string? Body, string? Error);
 
     [GeneratedRegex(@"^title\s*:\s*", RegexOptions.IgnoreCase)]
     private static partial Regex TitlePrefix();
 
     /// <summary>
-    /// The agent's Build this reply as title and body (chat.md#build-this step 3): the first
+    /// The agent's Make this a command reply as title and body (chat.md#make-this-a-command step 3): the first
     /// non-empty line, stripped of leading '#', a 'Title:' prefix and surrounding quotes or '**',
     /// is the title; the rest, trimmed, is the body. No heuristic beyond that: a reply that opens
     /// with prose gets that prose as its title.
     /// </summary>
-    public static BuildParse ParseBuild(string? finalText)
+    public static CommandParse ParseCommand(string? finalText)
     {
         if (string.IsNullOrWhiteSpace(finalText))
-            return new BuildParse(null, null, "the agent gave no reply");
+            return new CommandParse(null, null, "the agent gave no reply");
 
         var lines = finalText.Replace("\r\n", "\n").Split('\n');
         var first = Array.FindIndex(lines, l => !string.IsNullOrWhiteSpace(l));
@@ -69,10 +72,10 @@ public static partial class ChatTurn
         var body = string.Join('\n', lines.Skip(first + 1)).Trim();
 
         if (title.Length == 0)
-            return new BuildParse(null, null, "the agent's reply has no title");
+            return new CommandParse(null, null, "the agent's reply has no title");
         if (body.Length == 0)
-            return new BuildParse(title, null, "the agent's reply has no body");
-        return new BuildParse(title, body, null);
+            return new CommandParse(title, null, "the agent's reply has no body");
+        return new CommandParse(title, body, null);
     }
 
     private static string CleanTitle(string line)

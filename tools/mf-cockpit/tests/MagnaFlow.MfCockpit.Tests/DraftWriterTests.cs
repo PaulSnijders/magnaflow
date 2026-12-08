@@ -47,39 +47,6 @@ public class DraftWriterTests
     }
 
     [Fact]
-    public async Task CreateReadyAsync_writes_ready_status_in_one_commit_with_the_next_free_number()
-    {
-        using var project = new TempProject();
-        project.WriteCmd("0004-existing");
-        var git = new FakeGitClient();
-        var writer = new DraftWriter(git, new FakeClock());
-
-        var result = await writer.CreateReadyAsync(project.Root, "Blue header", "Make the header blue.");
-
-        Assert.Equal("0005-blue-header", result.Id);
-        var content = File.ReadAllText(result.FilePath);
-        Assert.Contains("status: ready", content);
-        Assert.DoesNotContain("status: draft", content);
-        Assert.Contains("Make the header blue.", content);
-        var commit = Assert.Single(git.Commits);
-        Assert.Equal("cockpit: create ready 0005-blue-header", commit.Message);
-    }
-
-    [Fact]
-    public async Task CreateReadyAsync_says_written_but_not_committed_when_the_commit_fails()
-    {
-        using var project = new TempProject();
-        var writer = new DraftWriter(new FakeGitClient { ThrowOnCommit = true }, new FakeClock());
-
-        var ex = await Assert.ThrowsAsync<MagnaFlow.MfCockpit.Infrastructure.GitException>(
-            () => writer.CreateReadyAsync(project.Root, "Blue header", "body"));
-
-        Assert.Contains("written but not committed", ex.Message);
-        Assert.Contains("simulated commit failure", ex.Message);
-        Assert.True(File.Exists(project.CmdPath("0001-blue-header")));
-    }
-
-    [Fact]
     public async Task FlipToReadyAsync_flips_draft_to_ready_and_commits()
     {
         using var project = new TempProject();
@@ -174,20 +141,6 @@ public class DraftWriterTests
         var cmd = ParseBack(result.FilePath);
         Assert.Equal(title, cmd.Title);
         Assert.Equal(CmdStatus.Draft, cmd.Status);
-    }
-
-    [Theory]
-    [MemberData(nameof(AwkwardTitles))]
-    public async Task CreateReadyAsync_writes_a_parseable_file_for_any_title(string title)
-    {
-        using var project = new TempProject();
-        var writer = new DraftWriter(new FakeGitClient(), new FakeClock());
-
-        var result = await writer.CreateReadyAsync(project.Root, title, "body");
-
-        var cmd = ParseBack(result.FilePath);
-        Assert.Equal(title, cmd.Title);
-        Assert.Equal(CmdStatus.Ready, cmd.Status);
     }
 
     [Theory]

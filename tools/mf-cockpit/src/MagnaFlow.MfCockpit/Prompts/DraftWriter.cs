@@ -4,11 +4,11 @@ using MagnaFlow.MfCockpit.Infrastructure;
 namespace MagnaFlow.MfCockpit.Prompts;
 
 /// <summary>
-/// The cockpit's only four writes to the lane (ontwerp-v0.1.md "Invariant: buttons, not an actor",
-/// widened by decisions/0023-chat-queues-ready-commands.md): create a draft cmd file, flip exactly
-/// draft-&gt;ready, (v0.2) create a follow-up draft from a terminal command, and the chat's Build
-/// this: create a cmd directly as ready. All four are followed immediately by a git commit of that
-/// one file — never a batch, never anything else in the lane.
+/// The cockpit's only three writes to the lane (ontwerp-v0.1.md "Invariant: buttons, not an actor";
+/// decisions/0024-chat-drafts-commands-again.md): create a draft cmd file (also the chat's Make
+/// this a command), flip exactly draft-&gt;ready, and (v0.2) create a follow-up draft from a
+/// terminal command. All three are followed immediately by a git commit of that one file — never
+/// a batch, never anything else in the lane.
 /// </summary>
 public sealed class DraftWriter(IGitClient git, IClock clock)
 {
@@ -36,38 +36,6 @@ public sealed class DraftWriter(IGitClient git, IClock clock)
 
         var relative = Path.GetRelativePath(projectRoot, path);
         await git.CommitFileAsync(projectRoot, relative, $"cockpit: create draft {id}");
-
-        return new CreateResult(id, path);
-    }
-
-    /// <summary>
-    /// Write #4, the chat's Build this (docs/specs/cockpit/chat.md#build-this): the same numbering
-    /// and slug as a draft, but written as <c>status: ready</c> in one write and one commit — never
-    /// create + flip, which would be two commits and a moment where a draft exists. A commit that
-    /// fails after the write leaves the file on disk and says so in the GitException.
-    /// </summary>
-    public async Task<CreateResult> CreateReadyAsync(string projectRoot, string title, string body)
-    {
-        if (string.IsNullOrWhiteSpace(title))
-            throw new ArgumentException("title is required");
-
-        var number = LaneScanner.NextFreeNumber(projectRoot);
-        var name = LaneScanner.Slugify(title);
-        var id = $"{number}-{name}";
-        var path = Path.Combine(LaneScanner.PromptsRoot(projectRoot), $"{number}-cmd-{name}.md");
-        var createdIso = clock.UtcNow.ToString("yyyy-MM-dd");
-
-        CmdFileLite.WriteDraft(path, title.Trim(), body ?? "", createdIso, group: null, specs: null, status: CmdStatus.Ready);
-
-        var relative = Path.GetRelativePath(projectRoot, path);
-        try
-        {
-            await git.CommitFileAsync(projectRoot, relative, $"cockpit: create ready {id}");
-        }
-        catch (GitException ex)
-        {
-            throw new GitException($"{relative} written but not committed: {ex.Message}");
-        }
 
         return new CreateResult(id, path);
     }

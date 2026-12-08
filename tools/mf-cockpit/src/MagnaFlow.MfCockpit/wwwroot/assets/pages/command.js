@@ -67,7 +67,8 @@ function ReadyButton({ detail }) {
     }
     setBusy(false);
   };
-  return html`<button class="secondary" disabled=${busy} onClick=${onClick}>Make ready</button>`;
+  return html`<button id="ready-btn" title="Flip this draft to ready; a running watcher picks it up at once"
+    disabled=${busy} onClick=${onClick}>Make this command ready</button>`;
 }
 
 // "Continue on this command" is sensible only once the story is over (ontwerp-v0.1.md v0.2).
