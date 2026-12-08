@@ -292,4 +292,37 @@ public class RunConfigTests
         Assert.Null(config);
         Assert.Contains("reserved for run.stable", error);
     }
+
+    [Theory]
+    [InlineData("    keep_running: true\n", true)]
+    [InlineData("    keep_running: false\n", false)]
+    [InlineData("", false)]
+    public void KeepRunningParsesAndDefaultsToFalse(string line, bool expected)
+    {
+        using var project = new TempProject();
+        project.WriteConfig("run:\n  services:\n  - name: prod\n    command: App.exe\n" + line);
+
+        var (config, error) = RunConfig.Load(project.Root);
+
+        Assert.Null(error);
+        Assert.Equal(expected, Assert.Single(config!.Services).KeepRunning);
+    }
+
+    [Fact]
+    public void KeepRunningThatIsNotABooleanIsAnErrorNamingTheService()
+    {
+        using var project = new TempProject();
+        project.WriteConfig("""
+            run:
+              services:
+                - name: prod
+                  command: App.exe
+                  keep_running: maybe
+            """);
+
+        var (config, error) = RunConfig.Load(project.Root);
+
+        Assert.Null(config);
+        Assert.Contains("run.services[prod].keep_running must be true or false (got 'maybe')", error);
+    }
 }

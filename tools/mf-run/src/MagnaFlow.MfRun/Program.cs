@@ -92,11 +92,17 @@ if (config.Services.Count == 0 && (config.Stable is null || (serviceArg is null 
     return 0;
 }
 
-var (targets, targetError) = RunTargets.Select(config, serviceArg, projectRoot);
+var (targets, targetError) = RunTargets.Select(config, serviceArg, projectRoot, includeKeepRunning: verb == "status");
 if (targets is null)
 {
     Console.Error.WriteLine($"mf-run: {targetError}");
     return 2;
+}
+
+if (serviceArg is null && verb != "status" && targets.Count == 0)
+{
+    Console.WriteLine("mf-run: no services to act on (all keep_running)");
+    return 0;
 }
 
 switch (verb)
@@ -111,11 +117,12 @@ switch (verb)
         return (await manager.RestartAsync(targets)).All(o => o.Success) ? 0 : 1;
 
     case "status":
-        // "All" never includes stable, so its entry is appended for display only and the exit code
+        // "All" never includes stable nor a keep_running service, so keep_running entries are listed
+        // but not judged, and its entry is appended for display only and the exit code
         // stays the services' own; `status stable` is judged by the stable process alone.
         var isStableOnly = serviceArg == StableConfig.ServiceName && config.Stable is not null;
         var statuses = isStableOnly ? [] : (await manager.StatusAsync(targets)).ToList();
-        var exitCode = statuses.All(s => s.Running) ? 0 : 1;
+        var exitCode = RunTargets.StatusExitCode(statuses, named: serviceArg is not null);
         if (config.Stable is not null && (serviceArg is null || isStableOnly))
         {
             var stableEntry = await StableInstance.StatusAsync(manager, projectRoot, config.Stable);
@@ -170,9 +177,10 @@ static void PrintUsage()
                mf-run promote [--project <path>]
 
           service            Only act on this service (default: all, in config list order).
-                             `stable` acts on the stable instance (run.stable); "all" never includes it.
+                             `stable` acts on the stable instance (run.stable); "all" never includes it,
+                             nor a service with keep_running: true (started and stopped only by name).
           --project <path>   Target project root (default: current directory).
-          --json             status only: print [{name, running, pid?, url?, reason?, portListening?}]
+          --json             status only: print [{name, running, pid?, url?, reason?, portListening?, keepRunning?}]
                               instead of the human-readable lines. Exit-code semantics are unchanged.
 
         Reads run.services from <project>/.magnaflow/config.yml. A project with no `run:`

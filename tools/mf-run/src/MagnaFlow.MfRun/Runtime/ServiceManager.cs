@@ -11,11 +11,12 @@ public sealed record ServiceOutcome(string Name, bool Success, string Message);
 /// "starttime-mismatch: recorded ..., observed ..." message (docs/prompts/0003 "Explain every
 /// negative"). PortListening is null when the service has no configured Url to probe. Stable and the
 /// fields after it are set only on the stable instance's entry (docs/specs/run/mf-run.md
-/// #stable-instance) — additive, and omitted from JSON on every service entry.</summary>
+/// #stable-instance) — additive, and omitted from JSON on every service entry. KeepRunning is true
+/// only on a keep_running service's entry, null otherwise (#keep-running).</summary>
 public sealed record ServiceStatusEntry(
     string Name, bool Running, int? Pid, string? Url, string? Reason = null, bool? PortListening = null,
     bool? Stable = null, string? State = null, string? Sha = null, bool? Dirty = null, string? At = null,
-    string? Message = null, string? Link = null);
+    string? Message = null, string? Link = null, bool? KeepRunning = null);
 
 /// <summary>
 /// Core start/stop/restart/status mechanics (ontwerp-v0.1.md "Process management"). Every
@@ -86,7 +87,8 @@ public sealed class ServiceManager
             if (TryGetPort(service.Url, out var port))
                 portListening = await _portProbe.IsListeningAsync(port, cancellationToken);
 
-            results.Add(new ServiceStatusEntry(service.Name, running, running ? pid : null, service.Url, running ? null : reason, portListening));
+            results.Add(new ServiceStatusEntry(service.Name, running, running ? pid : null, service.Url, running ? null : reason, portListening,
+                KeepRunning: service.KeepRunning ? true : null));
         }
         return results;
     }

@@ -1,10 +1,11 @@
 ---
 title: "mf-run: keep_running services are left out of \"all\""
-status: ready
+status: done
 created: 2026-12-08
 specs:
   - docs/specs/run/mf-run.md
   - docs/specs/cockpit/project.md
+attempts: 1
 ---
 
 ## Context

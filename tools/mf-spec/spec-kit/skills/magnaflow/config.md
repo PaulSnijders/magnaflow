@@ -119,6 +119,7 @@ run:
       args: ["--urls", "http://0.0.0.0:5000"]      # optional
       workdir: src/App                             # optional, default project root
       url: http://localhost:5000                   # optional, port check only
+      keep_running: false                          # optional
 ```
 
 - **The built executable, never `dotnet run`**: that spawns a child and
@@ -131,6 +132,11 @@ run:
   exec'd directly, so commit it executable:
   `git update-index --chmod=+x path/to/script.sh`.
 - `url` only adds a "port listening" check to the cockpit's Run card.
+- `keep_running: true` takes the service out of "all": a worker run and
+  the cockpit's Start all / Stop all never stop it; it is started and
+  stopped only by name. Use it only for a process that does not run from
+  the build output (it would lock `bin/`). Typical use: a copied release
+  that a project action manages.
 
 By hand: `mf-run start|stop|restart|status [service]`.
 

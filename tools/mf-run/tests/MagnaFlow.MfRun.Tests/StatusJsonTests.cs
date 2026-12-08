@@ -71,4 +71,18 @@ public class StatusJsonTests
         var names = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).ToList();
         Assert.Equal(["api", "web"], names);
     }
+
+    [Fact]
+    public void KeepRunningIsWrittenOnlyWhenTrue()
+    {
+        var json = StatusJson.Serialize([
+            new ServiceStatusEntry("prod", true, 7, null, KeepRunning: true),
+            new ServiceStatusEntry("web", true, 8, null),
+        ]);
+
+        using var doc = JsonDocument.Parse(json);
+        var entries = doc.RootElement.EnumerateArray().ToList();
+        Assert.True(entries[0].GetProperty("keepRunning").GetBoolean());
+        Assert.False(entries[1].TryGetProperty("keepRunning", out _));
+    }
 }

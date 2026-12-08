@@ -69,12 +69,20 @@ public sealed class RunConfig
                 continue;
             }
 
+            var keepRunning = false;
+            if (!string.IsNullOrWhiteSpace(serviceDto.KeepRunning) && !bool.TryParse(serviceDto.KeepRunning.Trim(), out keepRunning))
+            {
+                problems.Add($"run.services[{serviceDto.Name.Trim()}].keep_running must be true or false (got '{serviceDto.KeepRunning.Trim()}')");
+                continue;
+            }
+
             services.Add(new ServiceConfig(
                 Name: serviceDto.Name.Trim(),
                 Command: serviceDto.Command.Trim(),
                 Args: serviceDto.Args ?? [],
                 Workdir: string.IsNullOrWhiteSpace(serviceDto.Workdir) ? null : serviceDto.Workdir.Trim(),
-                Url: string.IsNullOrWhiteSpace(serviceDto.Url) ? null : serviceDto.Url.Trim()));
+                Url: string.IsNullOrWhiteSpace(serviceDto.Url) ? null : serviceDto.Url.Trim(),
+                KeepRunning: keepRunning));
         }
 
         StableConfig? stable = null;
@@ -131,10 +139,16 @@ public sealed class RunConfig
         public List<string>? Args { get; set; }
         public string? Workdir { get; set; }
         public string? Url { get; set; }
+
+        /// <summary>Read as text, not bool?: YamlDotNet would reject `maybe` as an anonymous YAML
+        /// error, while the validation message has to name the service and the key.</summary>
+        public string? KeepRunning { get; set; }
     }
 }
 
-public sealed record ServiceConfig(string Name, string Command, IReadOnlyList<string> Args, string? Workdir, string? Url);
+/// <summary>KeepRunning takes the service out of "all": the nameless start/stop/restart skip it
+/// (docs/specs/run/mf-run.md#keep-running).</summary>
+public sealed record ServiceConfig(string Name, string Command, IReadOnlyList<string> Args, string? Workdir, string? Url, bool KeepRunning = false);
 
 /// <summary>`run.stable` (docs/specs/run/mf-run.md#stable-instance). `Publish` resolves against the
 /// project root like a service command; `Command` resolves inside the published folder, which is
