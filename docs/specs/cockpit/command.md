@@ -20,10 +20,13 @@ markdown-rendered, and shown in full here, whereas the lane row truncates
 it. It is not repeated above the Report, whose frontmatter block already
 carries it. An rst without the field renders nothing.
 
-**Make ready** appears only for a `draft`. It flips exactly
-`draft → ready`, the same rule as the lane's Ready button: the server
-answers 409 for any other current status and commits only that file
-(`cockpit: ready <id>`).
+**Make this command ready** appears only for a `draft`, as the header's
+primary button. It flips exactly `draft → ready`: the server answers
+409 for any other current status and commits only that file
+(`cockpit: ready <id>`). Then it writes the wake file, as
+[Check now](project.md) does, so a running watcher picks the command up
+at once instead of after its backed-off sleep. A failed wake write is
+logged and does not fail the flip.
 
 ## Lane files
 

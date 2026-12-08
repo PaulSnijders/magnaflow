@@ -74,7 +74,8 @@ is reversed only at render time, so a follow-up sits above its parent
 (marker ↱). Duration comes from the first line of `claude.log` up to the
 last evidence write. It renders as `m:ss` under an hour and `h:mm:ss`
 above. A `draft` row offers **Make ready**, which flips exactly
-`draft → ready`. See [command lifecycle](../concepts/command-lifecycle.md).
+`draft → ready` and wakes the watcher, through the same endpoint as the
+command page's [button](command.md#header). See [command lifecycle](../concepts/command-lifecycle.md).
 
 Sound cues announce terminal transitions over the *full* lane, so a
 command below the fold still chimes. They are silent on first render. At

@@ -1,10 +1,12 @@
 ---
 date: 2026-12-07
 topic: cockpit, chat, command lifecycle
-status: accepted
+status: superseded
 ---
 
 # 0023 — The cockpit chat may queue a command as `ready` in one click
+
+Superseded by 0024-chat-drafts-commands-again.md.
 
 ## Situation
 

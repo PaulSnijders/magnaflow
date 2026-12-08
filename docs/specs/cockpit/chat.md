@@ -1,8 +1,7 @@
 # Technical
 
 `chat.html?p=<name>` is a read-only AI chat about one project. It
-answers questions and turns a conversation into a command, as a draft or
-straight into the queue. It never does work itself; the lane does. The
+answers questions and turns a conversation into a draft command. It never does work itself; the lane does. The
 nav link appears on every page only when `chat.enabled` is true (default
 true). Otherwise every chat endpoint answers 403. Appearance follows
 [design](../concepts/design.md#shared-conventions).
@@ -14,6 +13,19 @@ relative time ("3 h ago"). A **New chat** button sits on top of it and
 the open chat is highlighted. On a narrow screen the menu folds away
 behind a button above the conversation. The conversation and its input
 fill the rest.
+
+The page scrolls as one, like a terminal chat: the conversation has no
+height of its own and no scrollbar of its own. The composer is its last
+item and sticks to the bottom of the window:
+
+- The input grows with its text, from two lines up to about 40% of the
+  window height; past that it scrolls inside itself. After a send it
+  shrinks back.
+- Under the input, one right-aligned row: **Make this a command**
+  (secondary), then **Send** (primary). The buttons share one height
+  and line up with the input's edges. Ctrl+Enter sends.
+- The context line, when there is one, sits just above the input inside
+  the composer.
 
 ## Address
 
@@ -48,8 +60,8 @@ root as `-p --output-format stream-json --verbose --permission-mode plan`,
 with the message on stdin. `chat.args` are appended after the fixed args,
 so config can narrow the agent but never remove plan mode. The process
 has a hard timeout (`chat.timeout_minutes`, default 5) and is killed when
-the browser disconnects. Build this uses the same spawn; the agent only
-writes text, the cockpit writes the command file.
+the browser disconnects. Make this a command uses the same spawn; the
+agent only writes text, the cockpit writes the command file.
 
 ## Stream contract
 
@@ -68,14 +80,15 @@ takes its title from `title`, else from `message`.
 - `{type: "line", text}`: every raw agent output line, as it arrives. The
   page never shows the raw JSON. From these it previews the assistant's
   text and the agent's current step (see [working state](#working-state)).
-  The preview grows in place, and the log follows it only while you are
-  scrolled to the bottom. Scroll up to reread and it stays where you
-  are; sending a message always scrolls down.
+  The preview grows in place, and the page follows it only while you
+  are scrolled to the bottom of the page. Scroll up to reread and it
+  stays where you are; sending a message always scrolls down.
 - `{type: "done", chatId, sessionId, finalText, timedOut, exitCode,
   durationMs}`: last. `finalText` is the `result` field of the stream's
   terminal `result` event, the same value the worker harvests. It
-  replaces the preview, rendered as markdown. A Build this stream adds
-  `commandId` (on success) or `buildError` (one line, on failure).
+  replaces the preview, rendered as markdown. A Make this a command
+  stream adds `commandId` (on success) or `commandError` (one line, on
+  failure).
 
 ## Working state {#working-state}
 
@@ -127,45 +140,39 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
   same chat. The fresh session does not see the earlier messages.
 - No delete or rename. A chat file can be removed by hand.
 
-## Make this a command
+## Make this a command {#make-this-a-command}
 
-Enabled once a reply has a `finalText`. It prompts for a title and
-creates a normal draft whose body is the last reply, unedited, through
-the same write as the project page's New draft
-(`POST /api/projects/{name}/commands`). Then the browser goes to the new
-draft's command page. It does not add to the chat's `commands`.
+Enabled once a reply has a `finalText`, disabled while a reply is in
+flight. One click turns the whole conversation into a `draft` in the
+lane:
 
-## Build this {#build-this}
-
-Next to Make this a command, enabled under the same condition. One click
-queues the conversation as a `ready` command:
-
-1. `POST /api/projects/{name}/chat/build` with `{chatId}` answers with
-   the same SSE frames as a message. A chat without a stored `sessionId`
-   is a 409, and so is a chat with no stored file.
+1. `POST /api/projects/{name}/chat/command` with `{chatId}` answers with
+   the same SSE frames as a message, so the working state shows. A chat
+   with no stored file or no stored `sessionId` is a 409.
 2. The server resumes the chat's agent session with a fixed prompt,
-   owned by the cockpit: write a command for the conversation so far,
-   the title alone on the first line, then a body a worker can execute
-   (what, why, done when), with no preamble.
+   owned by the cockpit: write a command for the work discussed in this
+   conversation, for a worker that will not see the chat; follow the
+   shape of the latest cmd files in `docs/prompts/`; the title alone on
+   the first line, then the body (context, what to change, what must
+   not change, how to verify), with no preamble and no frontmatter.
 3. From `finalText`: the first non-empty line, stripped of leading `#`
    characters, a `Title:` prefix and surrounding quotes or `**`, is the
    title; the rest, trimmed, is the body. No `finalText`, an empty title
-   or an empty body ends in `buildError` and writes nothing.
-4. The cockpit creates the command directly as `ready`, in one write and
-   one commit (`cockpit: create ready <id>`), then writes the wake file
-   as [Check now](project.md) does, so a running watcher polls at once.
-5. The conversation shows the exchange as a user line "Build this" and
-   the agent's reply, then "Queued as <id>" linking to its command page.
-   The chat stays open and records the id in `commands`.
+   or an empty body ends in `commandError` and writes nothing.
+4. The cockpit creates the command as a normal `draft` through the same
+   write as New draft (next free number in `docs/prompts/`, one commit
+   `cockpit: create draft <id>`).
+5. The conversation shows a user line "Make this a command", the
+   agent's reply, then "Drafted as <id>" linking to its command page.
+   The chat stays open and records the id in `commands`. On the command
+   page the human reads it and presses
+   [Make this command ready](command.md#header).
 
-A failed build shows "Could not build: <buildError>" and creates nothing.
-A build whose resume fails does not retry in a fresh session (it would
-know nothing to build); its `buildError` says the session could not be
-resumed. One exception to "creates nothing": when the commit fails after
-the file was written, the `buildError` says the file was "written but
-not committed".
-There is no review step: the click is the human gate, and "roughly
-right" is the accepted quality (see the Why below).
+A failure shows "Could not make a command: <commandError>" and creates
+nothing. A resume that fails does not retry in a fresh session (it
+would know nothing to write); its `commandError` says the session could
+not be resumed. When the commit fails after the file was written, the
+`commandError` says it was "written but not committed".
 
 ## Busy banner
 
@@ -216,4 +223,4 @@ lists, blockquotes, paragraphs and GitHub-style pipe tables.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0007-cockpit-design.md, decisions/0023-chat-queues-ready-commands.md
+Why: decisions/0007-cockpit-design.md, decisions/0024-chat-drafts-commands-again.md
