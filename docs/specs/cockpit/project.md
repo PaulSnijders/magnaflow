@@ -115,7 +115,11 @@ blocks the rest of the page.
   ahead of and behind the upstream as last fetched (`git rev-list
   --left-right --count HEAD...@{u}`, local only). Without an upstream it
   is left out. A divergence shows after **↻**, or after a refused Pull,
-  since a pull fetches too.
+  since a pull fetches too. The dirty or clean pill is a link to the
+  [changes page](changes.md), which lists the changed files with their
+  diffs.
+- Below the header: the last 10 commits of the branch. Each short hash
+  is a link to that commit on the [changes page](changes.md#commit).
 - **Pull** runs exactly `git pull --ff-only`. It is refused on a dirty
   tree or while a command runs. The button is then disabled and its
   `title` says why.
@@ -128,7 +132,15 @@ blocks the rest of the page.
   behind, the button stays Pull.
 - **Commit all** commits everything and pushes, and is disabled on a
   clean tree. It reports one of: nothing to commit, committed (no
-  remote), or committed and pushed.
+  remote), or committed and pushed. While a command runs it asks
+  first: a dialog says that a command is running and that the commit
+  will include whatever the agent has changed so far, with **Commit
+  anyway** and **Cancel** (the default). Unlike Pull, Sync and Switch
+  it is not refused, because committing a half-finished run is
+  sometimes exactly what is wanted. The server enforces the question:
+  the endpoint answers 409 while a command runs unless the request
+  says it was confirmed. The same form is on the
+  [changes page](changes.md#commit-all), next to what it will commit.
 
 git's own exit code and output are always shown inline, never
 swallowed.

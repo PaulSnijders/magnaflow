@@ -89,6 +89,10 @@ are open and vendor-neutral, readable without MagnaFlow.
   links from `assets/`. Page width: the Overview (`index.html`) is
   at most 1100px wide; every other page at most 1600px, centred, so
   lanes, logs, specs and the chat use a modern screen.
+  A diff is unified and monospace, with an old and a new line-number
+  gutter; added and removed lines carry the `done` and `aborted`
+  colours as a background tint, hunk headers and git's own header
+  lines are muted. No syntax or word-level highlighting.
   Why: decisions/0022-cockpit-preact-htm.md
 - **Cockpit keyboard**: every page is usable from the keyboard alone,
   arrows to move and Enter or Space to act, by one shared model:
