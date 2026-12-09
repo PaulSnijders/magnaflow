@@ -56,17 +56,37 @@ public static class EvidenceReader
         return latest;
     }
 
+    /// <summary>Who holds this `running` command and where the run is, from its state.yml
+    /// (RunStateReader). Only meaningful for a command whose status is `running`.</summary>
+    public static RunStateInfo RunState(string projectRoot, string id, IProcessProbe probe) =>
+        RunStateReader.Read(projectRoot, id, probe);
+
+    /// <summary>The agent's last step: the last tool call in a claude.log tail, worded by the
+    /// chat's own function (ChatFrames) with paths relative to the project root. Null when the
+    /// tail holds no tool call.</summary>
+    public static string? LastStep(IReadOnlyList<string> claudeLogTail, string projectRoot)
+    {
+        for (var i = claudeLogTail.Count - 1; i >= 0; i--)
+        {
+            if (Chat.ChatFrames.StepOf(claudeLogTail[i], projectRoot) is { } step)
+                return step;
+        }
+        return null;
+    }
+
     /// <summary>How long a command took: claude.log's first header to the last evidence write —
-    /// or to now while it is still `running`. Null when there is no claude.log or its first line
-    /// is not a header. Reads only that first line: this runs for every lane command on every
-    /// refresh and the log can be megabytes (same reasoning as RstSummary).</summary>
-    public static int? DurationSeconds(string projectRoot, string id, bool running, IClock clock)
+    /// or to now while it is still `running`, unless the run is <paramref name="interrupted"/>
+    /// (no worker holds it any more): that one ended at its last evidence write. Null when there
+    /// is no claude.log or its first line is not a header. Reads only that first line: this runs
+    /// for every lane command on every refresh and the log can be megabytes (same reasoning as
+    /// RstSummary).</summary>
+    public static int? DurationSeconds(string projectRoot, string id, bool running, IClock clock, bool interrupted = false)
     {
         var start = ReadStartLocal(Path.Combine(EvidenceDirectory(projectRoot, id), "claude.log"));
         if (start is null)
             return null;
 
-        var end = running ? clock.UtcNow : LastActivityUtc(projectRoot, id);
+        var end = running && !interrupted ? clock.UtcNow : LastActivityUtc(projectRoot, id);
         if (end is null)
             return null;
 

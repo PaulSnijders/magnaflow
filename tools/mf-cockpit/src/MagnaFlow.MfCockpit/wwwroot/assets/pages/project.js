@@ -76,7 +76,17 @@ async function loadLane() {
   const lane = /** @type {LaneCommand[]} */ (await Cockpit.api(`${base}/commands`));
   cues.observe(lane.map((c) => ({ project, id: c.id, status: c.status })));
   state.lane = lane;
+  laneTimer(lane.some((c) => c.status === "running" && !c.malformed));
   rerender();
+}
+
+// While a command is `running` the lane also refetches every 30 seconds: a worker that dies
+// writes no file, so no event would ever say so (project.md "Lane"). Off when nothing runs.
+/** @type {number | null} */
+let laneInterval = null;
+function laneTimer(/** @type {boolean} */ on) {
+  if (on && laneInterval === null) laneInterval = setInterval(() => { loadLane().catch(() => {}); }, 30000);
+  if (!on && laneInterval !== null) { clearInterval(laneInterval); laneInterval = null; }
 }
 
 // The slow half (at least one `git` subprocess spawn): loaded on its own, never on the live fast
@@ -415,7 +425,9 @@ function LaneCard({ /** @type {LaneCommand[] | null} */ lane }) {
         <tr key=${c.id} class=${c.isFollowUp ? "followup-row" : ""}>
           <td>${c.isFollowUp ? html`<span class="muted followup-marker" title="follow-up — its parent is the row below">↱ </span>` : null}<a href=${`command.html?p=${encodeURIComponent(project)}&id=${encodeURIComponent(c.id)}`}>${c.id}</a></td>
           <td>${c.title}${c.summary ? html`<div class="lane-summary" title=${c.summary}>${c.summary}</div>` : null}</td>
-          <td><${StatusPill} status=${c.malformed ? "malformed" : c.status}/></td>
+          <td>${c.status === "running" && c.runState === "interrupted"
+            ? html`<span class="pill interrupted" title="No worker process holds this run: it was interrupted. Open the command for the details and the reset.">interrupted</span>`
+            : html`<${StatusPill} status=${c.malformed ? "malformed" : c.status}/>`}</td>
           <td>${c.attempts}${c.maxAttempts ? "/" + c.maxAttempts : ""}</td>
           <td class="muted">${formatDuration(c.durationSeconds)}</td>
           <td class="muted">${c.branch || "-"}</td>

@@ -15,7 +15,7 @@ public class AttentionRulesTests
         using var project = new TempProject();
         project.WriteCmd("0005-fix-lava", status: "aborted", title: "Fix lava");
 
-        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock);
+        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock, new FakeProcessProbe());
 
         var item = Assert.Single(attention);
         Assert.Equal("0005-fix-lava", item.Id);
@@ -29,7 +29,7 @@ public class AttentionRulesTests
         project.WriteCmd("0005-fix-lava", status: "aborted");
         project.WriteCmd("0005B-round2", status: "draft");
 
-        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock);
+        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock, new FakeProcessProbe());
 
         Assert.Empty(attention);
     }
@@ -41,7 +41,7 @@ public class AttentionRulesTests
         project.WriteCmd("0005-fix-lava", status: "aborted");
         project.WriteCmd("0006-something-else", status: "draft");
 
-        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock);
+        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock, new FakeProcessProbe());
 
         Assert.Empty(attention);
     }
@@ -53,7 +53,7 @@ public class AttentionRulesTests
         project.WriteCmd("0005-ask", status: "questions", title: "Ask");
         project.WriteCmd("0006-next", status: "draft");
 
-        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock);
+        var attention = AttentionRules.Build(project.Root, LaneScanner.Scan(project.Root), Clock, new FakeProcessProbe());
 
         var item = Assert.Single(attention);
         Assert.Equal("0005-ask", item.Id);

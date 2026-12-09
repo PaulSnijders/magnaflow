@@ -15,7 +15,7 @@ public static class ConfigEndpoints
     public static void MapConfigApi(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/config", (CockpitConfig config) =>
-            Results.Ok(new CockpitConfigDto(config.Chat.Enabled, config.ConfigPath, config.Run.Command, config.Chat.Command)));
+            Results.Ok(new CockpitConfigDto(config.Chat.Enabled, config.ConfigPath, config.Run.Command, config.Chat.Command, config.Worker.Command)));
 
         app.MapGet("/api/cockpit/log", (int? tail, ICockpitLog log) =>
         {

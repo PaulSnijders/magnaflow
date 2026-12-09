@@ -172,7 +172,8 @@ function CockpitCard({ cockpit, error, log }) {
       <dl class="config-summary" id="cockpit-summary">${cockpit
         ? [html`<dt>Config file</dt>`, html`<dd><code>${cockpit.configPath}</code></dd>`,
           html`<dt>run.command</dt>`, html`<dd><code>${cockpit.runCommand}</code></dd>`,
-          html`<dt>chat.command</dt>`, html`<dd><code>${cockpit.chatCommand}</code></dd>`]
+          html`<dt>chat.command</dt>`, html`<dd><code>${cockpit.chatCommand}</code></dd>`,
+          html`<dt>worker.command</dt>`, html`<dd><code>${cockpit.workerCommand}</code></dd>`]
         : html`<dt class="muted">${error || "Loading…"}</dt>`}</dl>
       <pre class="log-tail" id="cockpit-log">${log}</pre>
     </div>`;

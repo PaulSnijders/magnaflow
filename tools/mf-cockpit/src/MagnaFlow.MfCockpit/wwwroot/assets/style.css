@@ -224,6 +224,15 @@ dl.lane-frontmatter dd { margin: 0; overflow-wrap: anywhere; }
 .pill.done { color: var(--status-done); }
 .pill.aborted { color: var(--status-aborted); }
 .pill.malformed, .pill.unknown { color: var(--status-aborted); }
+/* A `running` command no worker holds any more (docs/specs/cockpit/project.md#lane). */
+.pill.interrupted { color: var(--status-aborted); }
+
+/* The command page's run line (docs/specs/cockpit/command.md#run-line): existing status colours only. */
+.run-line { margin-top: 0.35rem; }
+.run-line.interrupted { color: var(--status-aborted); }
+.run-line .run-quiet { color: var(--status-questions); }
+.run-line button { margin-left: 0.6rem; }
+.recover-result { margin-top: 0.35rem; }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }

@@ -66,6 +66,11 @@ public sealed partial class ChatFrames(string? workingDirectory = null)
         }
     }
 
+    /// <summary>The step wording of one raw agent line, for a reader that has no stream to
+    /// follow (the command page's run line). The same function as <see cref="Read"/>'s Step.</summary>
+    public static string? StepOf(string line, string? workingDirectory) =>
+        new ChatFrames(workingDirectory).Read(line).Step;
+
     private string? Step(JsonElement toolUse)
     {
         var name = toolUse.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";

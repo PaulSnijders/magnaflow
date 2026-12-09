@@ -9,7 +9,8 @@ config files and their lookup order, see
 ## Cockpit
 
 Read-only: which `magnaflow.yml` this process loaded, the effective
-`run.command` and `chat.command`, and the last 100 lines of the
+`run.command`, `chat.command` and `worker.command`, and the last 100
+lines of the
 cockpit's own log. It exists so that a spawn failure elsewhere ("could
 not start '…'") can be explained from the browser, without a shell on
 the cockpit host. The machine config itself is never editable here.

@@ -1,6 +1,6 @@
 ---
 title: "Cockpit: a running command says who works on it and where it is; an interrupted run shows as such and can be reset"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/cockpit/command.md
@@ -9,6 +9,7 @@ specs:
   - docs/specs/concepts/evidence-layout.md
   - docs/specs/worker/recover.md
   - docs/specs/concepts/machine-config.md
+attempts: 1
 ---
 
 ## Context

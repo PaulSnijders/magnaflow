@@ -59,8 +59,31 @@ public sealed record CommandSummaryDto(
     // The rst's one-line frontmatter summary (docs/decisions/0015-rst-summary-line.md); null when
     // there is no report yet or it predates the convention — the lane then renders nothing.
     string? Summary,
-    // First claude.log header to last evidence write (to now while running); null when unknown.
-    int? DurationSeconds);
+    // First claude.log header to last evidence write (to now while running, unless the run is
+    // interrupted); null when unknown.
+    int? DurationSeconds,
+    // Only for a `running` command: "live", "interrupted" or "unclaimed" (RunHolder). Else null.
+    string? RunState = null);
+
+/// <summary>The command page's run line (docs/specs/cockpit/command.md#run-line), only for a
+/// `running` command. State is "live", "interrupted" or "unclaimed"; the rest comes from
+/// state.yml and the logs and is empty for an unclaimed run. LastOutput is the latest write of
+/// the three logs. LastStep is set only for a live run in the phases `plan` and `agent`. Now is
+/// the server's clock, so the page's ticking times do not depend on the browser's.</summary>
+public sealed record RunLineDto(
+    string State,
+    int? Pid,
+    string? Phase,
+    int Attempt,
+    int MaxAttempts,
+    DateTimeOffset? PhaseSince,
+    DateTimeOffset? LastOutput,
+    string? LastStep,
+    DateTimeOffset Now);
+
+/// <summary>POST .../commands/{id}/recover: what `mf-worker recover` said. DirtyTree marks the
+/// one refusal the page links to the changes page for.</summary>
+public sealed record RecoverResponse(int ExitCode, string Output, bool TimedOut, bool DirtyTree);
 
 public sealed record LaneFileDto(bool Exists, string? Content);
 
@@ -88,7 +111,9 @@ public sealed record CommandDetailDto(
     LogTailDto TestLog,
     string? SessionId,
     // Rendered above the report body; see CommandSummaryDto.Summary.
-    string? Summary);
+    string? Summary,
+    // Null unless the command is `running`.
+    RunLineDto? Run = null);
 
 public sealed record WatchDto(LogTailDto Log, bool LockPresent, bool Running);
 
@@ -112,7 +137,7 @@ public sealed record FollowUpRequest(string Feedback, string? Slug);
 
 public sealed record FollowUpResponse(string Id, string Path, bool ResumeSet, string? Warning);
 
-public sealed record CockpitConfigDto(bool ChatEnabled, string ConfigPath, string RunCommand, string ChatCommand);
+public sealed record CockpitConfigDto(bool ChatEnabled, string ConfigPath, string RunCommand, string ChatCommand, string WorkerCommand);
 
 /// <summary>ConfirmRunning answers the question Commit all asks while a command runs
 /// (docs/specs/cockpit/project.md#git): without it the endpoint answers 409 in that state.</summary>

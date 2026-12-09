@@ -32,7 +32,7 @@ if (configNotice is not null)
 }
 
 cockpitLog.Append(
-    $"startup: config={config.ConfigPath} run.command={config.Run.Command} chat.command={config.Chat.Command} bind={config.Bind} port={config.Port}");
+    $"startup: config={config.ConfigPath} run.command={config.Run.Command} worker.command={config.Worker.Command} chat.command={config.Chat.Command} bind={config.Bind} port={config.Port}");
 if (ClaudeChatRunner.DroppedPermissionModeNotice(config.Chat.Args) is { } chatArgsNotice)
     cockpitLog.Append(chatArgsNotice);
 
@@ -46,10 +46,12 @@ builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(config.Chat);
 builder.Services.AddSingleton(config.Run);
 builder.Services.AddSingleton(config.Watch);
+builder.Services.AddSingleton(config.Worker);
 builder.Services.AddSingleton(config.NewProject);
 builder.Services.AddSingleton(new ProjectRegistry(config.Projects));
 builder.Services.AddSingleton<ICockpitLog>(cockpitLog);
 builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton<IProcessProbe, SystemProcessProbe>();
 builder.Services.AddSingleton<IProcessRunner, CliWrapProcessRunner>();
 builder.Services.AddSingleton<IGitClient, GitClient>();
 builder.Services.AddSingleton<IChatRunner, ClaudeChatRunner>();

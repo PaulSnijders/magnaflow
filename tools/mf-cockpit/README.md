@@ -50,7 +50,7 @@ cockpit:
       path: C:/GIT/my-project
 ```
 
-The full key list (`chat:`, `run:`, `watch:`, `new_project:`), the lookup
+The full key list (`chat:`, `run:`, `watch:`, `worker:`, `new_project:`), the lookup
 order (`--config`, next to the binary, the user config dir) and the legacy
 `mf-cockpit.yml` are in
 [machine config](../../docs/specs/concepts/machine-config.md).
@@ -61,6 +61,37 @@ merge it into `magnaflow.yml` under `cockpit:` first. The build still
 copies a default `mf-cockpit.yml` next to the binary, so a dev build
 with no `magnaflow.yml` anywhere runs on that legacy file. The installers
 delete it.
+
+## Run line and Reset to ready
+
+While a command is `running`, `command.html` shows one line under the
+header that says who works on it and where they are, read from the
+worker's `.magnaflow/<id>/state.yml` and the logs:
+
+- **a live worker**: PID, phase and attempt, time in this phase, time
+  since the last log write (`quiet for N min` from 15 minutes), and the
+  agent's last step;
+- **an interrupted run** (the file is there, its worker process is
+  not): the time of the last output and **Reset to ready**. The lane on
+  `project.html` shows the pill `interrupted`, and the overview lists
+  it under Attention at once;
+- **no `state.yml`**: the run is by hand or on another machine. No
+  button.
+
+Reset to ready spawns `mf-worker recover --project <root> <id>` and
+shows its exit code and output. The cockpit writes no status itself.
+The executable is `worker.command` under `cockpit:` (default
+`mf-worker`, resolved via `PATH`). Where the cockpit runs as a service
+whose `PATH` lacks the tools, write the full path, as for
+`run.command`:
+
+```yaml
+cockpit:
+  worker:
+    command: /home/me/tools/magnaflow/mf-worker/mf-worker
+```
+
+Details: [command page](../../docs/specs/cockpit/command.md#run-line).
 
 ## Watcher toggle
 

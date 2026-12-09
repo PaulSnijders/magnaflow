@@ -417,3 +417,12 @@ public sealed class FakeProcessRunner : IProcessRunner
         return Task.FromResult(result);
     }
 }
+
+/// <summary>Fake OS process table for the IProcessProbe seam: a PID listed here is alive and
+/// started at that time; any other PID does not exist.</summary>
+public sealed class FakeProcessProbe : IProcessProbe
+{
+    public Dictionary<int, DateTimeOffset> Processes { get; } = [];
+
+    public DateTimeOffset? StartTimeUtc(int pid) => Processes.TryGetValue(pid, out var started) ? started : null;
+}

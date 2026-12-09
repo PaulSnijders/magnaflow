@@ -15,7 +15,8 @@
 #
 # Paths below use /home/magnaflow/tools/magnaflow as a placeholder for the
 # tool install directory. You do NOT need to hand-edit
-# watch.worker.command / cockpit.run.command: install.sh substitutes this
+# watch.worker.command / cockpit.run.command / cockpit.worker.command:
+# install.sh substitutes this
 # placeholder for your actual --install-dir (default $HOME/tools/magnaflow)
 # when it seeds ~/.config/magnaflow/magnaflow.yml. The cockpit.projects entry
 # below IS a real example you should replace (or just leave/remove it and use
@@ -42,6 +43,8 @@ cockpit:
     command: claude
   run:
     command: /home/magnaflow/tools/magnaflow/mf-run/mf-run
+  worker:                  # the command page's Reset to ready (mf-worker recover)
+    command: /home/magnaflow/tools/magnaflow/mf-worker/mf-worker
 
 # One systemd --user instance watches one project: after install.sh has
 # generated the mf-watch@.service template, enable a watcher per project

@@ -46,7 +46,9 @@ the cockpit asks no process anything except whether that PID lives.
   the agent's last step, worded as in the chat's
   [working state](chat.md#working-state) from the last tool call in
   the `claude.log` tail (`Running dotnet build`). No tool call in the
-  tail, no second line.
+  tail, no second line. The times are counted on the server's clock
+  (each response carries it), so a browser whose clock is off shows
+  the same numbers.
 - **An interrupted run**: `no worker process: this run was interrupted ·
   last output 13:46:38 (2 h ago)`, in the `aborted` colour, with the
   button **Reset to ready**. The button asks the worker:
@@ -57,9 +59,14 @@ the cockpit asks no process anything except whether that PID lives.
   the [changes page](changes.md). After exit 0 the cockpit writes the
   wake file, as Make this command ready does. The endpoint answers 409
   without spawning when the command is not an interrupted run as the
-  cockpit sees it. The cockpit writes no status itself here.
+  cockpit sees it. The cockpit writes no status itself here. The
+  spawn has a limit of 10 minutes; a timeout is shown as such. What
+  the worker said stays on the page after the command has left
+  `running`, until the page is reloaded.
 - **No `state.yml`**: `no worker on this machine holds this run: it
-  runs by hand or on another machine`, muted, and no button.
+  runs by hand or on another machine`, muted, and no button. A
+  `state.yml` that cannot be read or names no process (no usable `pid`
+  and `started`) counts the same, never as an error on the page.
 
 mf-watch asks for the same recovery by itself at its next poll, so the
 button is for when that was refused (changes in the tree that have

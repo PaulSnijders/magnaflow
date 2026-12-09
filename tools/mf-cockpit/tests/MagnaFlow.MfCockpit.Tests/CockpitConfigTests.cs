@@ -17,6 +17,8 @@ public class CockpitConfigTests
         Assert.Empty(config.Projects);
         Assert.True(config.Chat.Enabled);
         Assert.Equal("claude", config.Chat.Command);
+        Assert.Equal("mf-worker", config.Worker.Command);
+        Assert.Equal(TimeSpan.FromMinutes(10), config.Worker.Timeout);
     }
 
     [Fact]

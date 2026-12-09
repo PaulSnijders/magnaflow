@@ -25,7 +25,7 @@ public static class AttentionRules
 {
     public static readonly TimeSpan StaleRunningThreshold = TimeSpan.FromMinutes(15);
 
-    public static IReadOnlyList<AttentionItem> Build(string projectRoot, IReadOnlyList<LaneItem> items, IClock clock)
+    public static IReadOnlyList<AttentionItem> Build(string projectRoot, IReadOnlyList<LaneItem> items, IClock clock, IProcessProbe probe)
     {
         // The highest lane id present (ordinal, so 0005 < 0005B < 0006): an `aborted` command
         // stops demanding attention once anything with a higher id exists — a follow-up, or simply
@@ -48,6 +48,11 @@ public static class AttentionRules
                     break;
                 case CmdStatus.Aborted when string.CompareOrdinal(item.Id, highestId) >= 0:
                     result.Add(new AttentionItem(item.Id, cmd.Title, "aborted", "run aborted"));
+                    break;
+                // An interrupted run (a worker here claimed it and is gone) needs no waiting
+                // period: nothing will ever write again (docs/specs/cockpit/index.md#attention).
+                case CmdStatus.Running when Evidence.EvidenceReader.RunState(projectRoot, item.Id, probe).Holder == Evidence.RunHolder.Interrupted:
+                    result.Add(new AttentionItem(item.Id, cmd.Title, "running", "interrupted — no worker process holds this run"));
                     break;
                 case CmdStatus.Running when IsStale(projectRoot, item, clock):
                     result.Add(new AttentionItem(item.Id, cmd.Title, "running", "no activity for a while — may be stuck"));

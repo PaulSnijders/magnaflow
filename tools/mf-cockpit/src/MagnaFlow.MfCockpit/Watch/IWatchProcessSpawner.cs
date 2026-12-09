@@ -42,18 +42,8 @@ public sealed class SystemWatchProcessSpawner : IWatchProcessSpawner
         return process.Id;
     }
 
-    public WatchProcessSnapshot? GetProcess(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return new WatchProcessSnapshot(pid, process.StartTime.ToUniversalTime());
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
-    }
+    public WatchProcessSnapshot? GetProcess(int pid) =>
+        new Infrastructure.SystemProcessProbe().StartTimeUtc(pid) is { } started ? new WatchProcessSnapshot(pid, started) : null;
 
     public void Kill(int pid)
     {

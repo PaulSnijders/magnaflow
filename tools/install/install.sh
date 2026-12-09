@@ -259,7 +259,8 @@ case ":$PATH:" in
 esac
 
 # --- 4. machine config -> ~/.config/magnaflow (seeded once, never overwritten) -
-# The template's tool paths (watch.worker.command, cockpit.run.command) are
+# The template's tool paths (watch.worker.command, cockpit.run.command,
+# cockpit.worker.command) are
 # written against the placeholder /home/magnaflow/tools/magnaflow — the
 # default install layout for a user literally named "magnaflow". install.sh
 # already knows the real $install_dir at this point, so it substitutes the

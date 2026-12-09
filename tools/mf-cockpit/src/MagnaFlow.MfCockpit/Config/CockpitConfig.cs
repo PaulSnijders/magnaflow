@@ -38,6 +38,17 @@ public sealed class WatchClientConfig
     public string Command { get; init; } = "mf-watch";
 }
 
+/// <summary>The command page's Reset to ready (docs/specs/cockpit/command.md#run-line): the
+/// mf-worker executable whose `recover` the cockpit spawns, PATH-resolved by default like
+/// RunClientConfig.Command.</summary>
+public sealed class WorkerClientConfig
+{
+    public string Command { get; init; } = "mf-worker";
+    /// <summary>A `recover` that ends the command `aborted` may run `mf-run start` and the
+    /// after-run hook, so the limit is generous.</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(10);
+}
+
 /// <summary>One entry in cockpit.new_project.templates (ontwerp-v0.4.md "Machine config"): either a
 /// recursive directory `copy`, or a `command` spawn with {target}/{name} placeholders — both kinds
 /// already exist in practice, this just names them. The browser only ever sends a template name;
@@ -78,6 +89,7 @@ public sealed class CockpitConfig
     public ChatConfig Chat { get; init; } = new();
     public RunClientConfig Run { get; init; } = new();
     public WatchClientConfig Watch { get; init; } = new();
+    public WorkerClientConfig Worker { get; init; } = new();
     public NewProjectConfig NewProject { get; init; } = new();
 
     /// <summary>The path Load() actually read (or would have read, had it existed) — surfaced via
@@ -218,6 +230,10 @@ public sealed class CockpitConfig
             {
                 Command = string.IsNullOrWhiteSpace(section.Watch?.Command) ? "mf-watch" : section.Watch.Command.Trim(),
             },
+            Worker = new WorkerClientConfig
+            {
+                Command = string.IsNullOrWhiteSpace(section.Worker?.Command) ? "mf-worker" : section.Worker.Command.Trim(),
+            },
             NewProject = new NewProjectConfig
             {
                 // Root/SpecKit/template Source are directory paths — normalized with GetFullPath
@@ -273,10 +289,11 @@ public sealed class CockpitConfig
         public ChatDto? Chat { get; set; }
         public RunDto? Run { get; set; }
         public WatchDto? Watch { get; set; }
+        public WorkerDto? Worker { get; set; }
         public NewProjectDto? NewProject { get; set; }
 
         public bool HasAnyLegacyField() =>
-            Port.HasValue || Bind is not null || Projects is not null || Chat is not null || Run is not null;
+            Port.HasValue || Bind is not null || Projects is not null || Chat is not null || Run is not null || Worker is not null;
     }
 
     /// <summary>Top level of magnaflow.yml: the `cockpit:` section (current format) plus the same
@@ -308,6 +325,11 @@ public sealed class CockpitConfig
     }
 
     private sealed class WatchDto
+    {
+        public string? Command { get; set; }
+    }
+
+    private sealed class WorkerDto
     {
         public string? Command { get; set; }
     }

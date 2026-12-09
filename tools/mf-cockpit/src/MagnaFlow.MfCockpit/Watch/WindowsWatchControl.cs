@@ -12,8 +12,6 @@ namespace MagnaFlow.MfCockpit.Watch;
 /// until install.ps1 grows per-project scheduled-task support.</summary>
 public sealed class WindowsWatchControl(WatchClientConfig config, IWatchProcessSpawner spawner) : IWatchControl
 {
-    private static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(2);
-
     public Task<bool> IsRunningAsync(string projectRoot, CancellationToken cancellationToken = default) =>
         Task.FromResult(IsRunning(projectRoot));
 
@@ -57,5 +55,5 @@ public sealed class WindowsWatchControl(WatchClientConfig config, IWatchProcessS
     }
 
     private static bool IsSameProcess(WatchProcessSnapshot live, MfWatchLockEntry entry) =>
-        (live.StartTimeUtc - entry.StartTimeUtc).Duration() <= StartTimeTolerance;
+        Infrastructure.ProcessIdentity.IsSame(live.StartTimeUtc, entry.StartTimeUtc);
 }

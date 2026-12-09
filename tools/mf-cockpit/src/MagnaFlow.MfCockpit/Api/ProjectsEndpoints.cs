@@ -8,25 +8,26 @@ using MagnaFlow.MfCockpit.Watch;
 namespace MagnaFlow.MfCockpit.Api;
 
 /// <summary>GET /api/projects, GET /api/projects/{name} — summary + counts (ontwerp-v0.1.md "API").
-/// Deliberately git-free: no subprocess spawn on this path at all, so it stays fast regardless of
+/// Deliberately git-free: no subprocess spawn on this path at all (the one process question it
+/// asks is a lookup by PID, for an interrupted run), so it stays fast regardless of
 /// how expensive `git status` is on a given project. Git info is GitEndpoints' own, slower,
 /// GET /api/projects/{name}/git.</summary>
 public static class ProjectsEndpoints
 {
     public static void MapProjectsApi(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/projects", (ProjectRegistry registry, IClock clock) =>
+        app.MapGet("/api/projects", (ProjectRegistry registry, IClock clock, IProcessProbe probe) =>
         {
-            var summaries = registry.All.Select(p => BuildSummary(p, clock)).ToList();
+            var summaries = registry.All.Select(p => BuildSummary(p, clock, probe)).ToList();
             return Results.Ok(summaries);
         });
 
-        app.MapGet("/api/projects/{name}", (string name, ProjectRegistry registry, IClock clock) =>
+        app.MapGet("/api/projects/{name}", (string name, ProjectRegistry registry, IClock clock, IProcessProbe probe) =>
         {
             var project = ProjectResolver.Find(registry, name);
             if (project is null)
                 return Results.NotFound();
-            return Results.Ok(BuildSummary(project, clock));
+            return Results.Ok(BuildSummary(project, clock, probe));
         });
 
         // Write #7: unregister a project (ontwerp-v0.5.md item 4). It removes exactly one entry from
@@ -73,12 +74,12 @@ public static class ProjectsEndpoints
 
     /// <summary>Internal so OverviewEndpoints can serve the same summary shape from its own
     /// endpoint — one summary builder, so the two can never disagree.</summary>
-    internal static ProjectSummaryDto BuildSummary(ProjectEntry project, IClock clock)
+    internal static ProjectSummaryDto BuildSummary(ProjectEntry project, IClock clock, IProcessProbe probe)
     {
         var exists = Directory.Exists(project.Path);
         var items = exists ? LaneScanner.Scan(project.Path) : [];
         var counts = CommandCounts.From(items);
-        var attention = exists ? AttentionRules.Build(project.Path, items, clock) : [];
+        var attention = exists ? AttentionRules.Build(project.Path, items, clock, probe) : [];
         var watch = exists ? WatchReader.Read(project.Path, maxLines: 1) : new WatchStatus(new Evidence.TailResult([], false, false), false);
         var latest = LatestOf(items);
         var running = RunningOf(items);

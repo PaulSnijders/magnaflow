@@ -4,12 +4,14 @@
 // The follow-up form's input, each log's Raw/Pretty mode and the open JSON lines are UI state in
 // the components that own them, so a live refetch keeps them.
 import {
-  html, render, useState, SummaryBar, StatusPill, Markdown, Frontmatter, LogView, ctrlEnter, startProjectChrome,
+  html, render, useState, useEffect, SummaryBar, StatusPill, Markdown, Frontmatter, LogView, ctrlEnter, startProjectChrome,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
 import "../keynav.js";
 
 /** @typedef {import("../types.js").CommandDetail} CommandDetail */
+/** @typedef {import("../types.js").RunLine} RunLine */
+/** @typedef {import("../types.js").RecoverResult} RecoverResult */
 /** @typedef {import("../types.js").LaneFile} LaneFile */
 /** @typedef {import("../types.js").CreatedCommand} CreatedCommand */
 /** @typedef {import("../types.js").ProjectSummary} ProjectSummary */
@@ -26,6 +28,10 @@ const state = {
   /** @type {LiveState | null} */ live: null,
   /** @type {CommandDetail | null} */ detail: null,
   /** The first load's error, shown in place of the heading. @type {string | null} */ loadError: null,
+  /** Browser clock minus server clock at the last load, so the run line ticks on the server's time. */ clockSkew: 0,
+  /** What the last Reset to ready said. Kept apart from the detail: after exit 0 the command is
+   *  no longer `running`, and the output must still be on the page.
+   *  @type {{result?: RecoverResult, error?: string} | null} */ recover: null,
 };
 
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -37,9 +43,128 @@ async function load() {
   /** @type {CommandDetail} */
   const detail = await Cockpit.api(base);
   state.detail = detail;
+  if (detail.run) state.clockSkew = Date.now() - Date.parse(detail.run.now);
+  runTimer(detail.status === "running" && !detail.malformed);
   const status = detail.malformed ? "malformed" : detail.status;
   document.title = `${Cockpit.statusIcon(status)} ${id} · ${project}`.trim();
   rerender();
+}
+
+// While the command is `running` the page also refetches every 30 seconds: a worker that dies
+// writes no file, so no event would ever say so (command.md "Live updates"). Off otherwise.
+/** @type {number | null} */
+let runInterval = null;
+function runTimer(/** @type {boolean} */ on) {
+  if (on && runInterval === null) runInterval = setInterval(() => { load().catch(() => {}); }, 30000);
+  if (!on && runInterval !== null) { clearInterval(runInterval); runInterval = null; }
+}
+
+// ---- Run line (command.md#run-line) ----
+
+const QUIET_AFTER_MS = 15 * 60 * 1000;
+
+/** `4:12`, or `1:04:12` from an hour up. */
+function span(/** @type {number} */ ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const ss = String(s).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** `8 s`, `17 min`, `2 h`. */
+function age(/** @type {number} */ ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  return `${Math.floor(s / 3600)} h`;
+}
+
+/** The phase as the run line words it; an unknown phase is shown as written. */
+function phaseText(/** @type {RunLine} */ run) {
+  if (run.phase === "plan") return "planning";
+  if (run.phase === "finishing") return "finishing";
+  if (!run.phase) return null;
+  return run.attempt > 0 ? `attempt ${run.attempt}${run.maxAttempts ? "/" + run.maxAttempts : ""}: ${run.phase}` : run.phase;
+}
+
+/** The time of day with seconds; with the date when it was not today. */
+function clockTime(/** @type {number} */ ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString()} ${time}`;
+}
+
+function ResetButton() {
+  const [busy, setBusy] = useState(false);
+  const onClick = async () => {
+    setBusy(true);
+    try {
+      /** @type {RecoverResult} */
+      const result = await Cockpit.api(`${base}/recover`, { method: "POST" });
+      state.recover = { result };
+    } catch (err) {
+      state.recover = { error: /** @type {Error} */ (err).message };
+    }
+    setBusy(false);
+    rerender();
+    load().catch(() => {});
+  };
+  return html`<button id="recover-btn" class="secondary" disabled=${busy} onClick=${onClick}
+    title="Ask the worker to set this interrupted run back (mf-worker recover); it refuses when the working tree has changes">${busy ? "Resetting…" : "Reset to ready"}</button>`;
+}
+
+/**
+ * One line under the meta line, only while the command is `running`. The two times tick here,
+ * once a second, from the timestamps the server sent.
+ * @param {{run: RunLine, skew: number}} props
+ */
+function RunLineView({ run, skew }) {
+  const [, tick] = useState(0);
+  const live = run.state === "live";
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(() => tick((/** @type {number} */ n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+
+  const now = Date.now() - skew;
+  const lastOutput = run.lastOutput ? Date.parse(run.lastOutput) : null;
+
+  if (run.state === "unclaimed") {
+    return html`<div id="run-line" class="run-line muted">no worker on this machine holds this run: it runs by hand or on another machine</div>`;
+  }
+  if (run.state === "interrupted") {
+    return html`
+      <div id="run-line" class="run-line interrupted" data-nav-row>
+        no worker process: this run was interrupted${lastOutput !== null
+          ? ` · last output ${clockTime(lastOutput)} (${age(now - lastOutput)} ago)` : ""}
+        <${ResetButton}/>
+      </div>`;
+  }
+
+  const phase = phaseText(run);
+  const quiet = lastOutput !== null && now - lastOutput >= QUIET_AFTER_MS;
+  return html`
+    <div id="run-line" class="run-line">
+      worker alive (pid ${run.pid})${phase ? ` · ${phase}` : ""}${run.phaseSince
+        ? ` · ${span(now - Date.parse(run.phaseSince))} in this phase` : ""}${lastOutput === null ? "" : [" · ",
+        quiet
+          ? html`<span class="run-quiet" title="The worker process lives, but nothing was written for a while: the agent may be stuck">quiet for ${age(now - lastOutput)}</span>`
+          : `last output ${age(now - lastOutput)} ago`]}
+      ${run.lastStep ? html`<div id="run-step" class="muted">${run.lastStep}</div>` : null}
+    </div>`;
+}
+
+/** What Reset to ready said: the worker's exit code and output, never swallowed. */
+function RecoverResultView({ /** @type {{result?: RecoverResult, error?: string}} */ recover }) {
+  if (recover.error) return html`<div id="recover-result" class="recover-result run-result run-error">${recover.error}</div>`;
+  const r = /** @type {RecoverResult} */ (recover.result);
+  return html`
+    <div id="recover-result" class="recover-result">
+      <span class=${"run-result " + (r.exitCode === 0 ? "muted" : "run-error")}>mf-worker recover: exit ${r.exitCode}${r.timedOut ? " (timed out)" : ""}</span>
+      ${r.dirtyTree ? html` <a href=${`changes.html?p=${encodeURIComponent(project)}`}>see the changes</a>` : null}
+      ${r.output ? html`<pre class="log-tail">${r.output}</pre>` : null}
+    </div>`;
 }
 
 // Frontmatter as a key/value block, body as markdown — never the raw "--- title: … ---" text the
@@ -152,6 +277,8 @@ function Page({ state: s }) {
       <div class="card">
         <h2 id="cmd-heading">${d ? [d.title, " ", html`<${StatusPill} status=${status}/>`] : (s.loadError || "Loading…")}</h2>
         <div id="cmd-meta" class="muted">${meta}</div>
+        ${d && d.run ? html`<${RunLineView} run=${d.run} skew=${s.clockSkew}/>` : null}
+        ${s.recover ? html`<${RecoverResultView} recover=${s.recover}/>` : null}
         ${d && d.summary ? html`<div id="cmd-summary" class="rst-summary">${d.summary}</div>` : null}
         ${d ? html`<${ReadyButton} detail=${d}/>` : null}
       </div>

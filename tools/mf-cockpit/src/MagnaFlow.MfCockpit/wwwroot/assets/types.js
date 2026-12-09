@@ -56,6 +56,7 @@
  * @property {number | null} maxAttempts
  * @property {number | null} durationSeconds
  * @property {string | null} branch
+ * @property {"live" | "interrupted" | "unclaimed" | null} [runState]  only for a `running` command
  */
 
 /**
@@ -223,6 +224,28 @@
  * @property {LogTail} testLog
  * @property {string | null} sessionId
  * @property {string | null} summary
+ * @property {RunLine | null} run  only while the command is `running`
+ */
+
+/**
+ * @typedef {object} RunLine  The command page's run line (docs/specs/cockpit/command.md#run-line).
+ * @property {"live" | "interrupted" | "unclaimed"} state
+ * @property {number | null} pid
+ * @property {string | null} phase  plan | agent | build | tests | finishing
+ * @property {number} attempt
+ * @property {number} maxAttempts
+ * @property {string | null} phaseSince
+ * @property {string | null} lastOutput  the latest write of the three logs
+ * @property {string | null} lastStep  the agent's last tool call, worded as in the chat
+ * @property {string} now  the server's clock at the time of the response
+ */
+
+/**
+ * @typedef {object} RecoverResult  POST .../commands/{id}/recover
+ * @property {number} exitCode
+ * @property {string} output
+ * @property {boolean} timedOut
+ * @property {boolean} dirtyTree
  */
 
 /**
@@ -250,6 +273,7 @@
  * @property {string} configPath
  * @property {string} runCommand
  * @property {string} chatCommand
+ * @property {string} workerCommand
  */
 
 /**
