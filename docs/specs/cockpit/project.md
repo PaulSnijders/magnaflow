@@ -106,7 +106,9 @@ blocks the rest of the page.
   git is actually on. The lane is branch state, so moving a machine between
   work branches is a checkout and nothing more. It is refused on a dirty
   tree or while a command runs. After the switch it warns, but never
-  refuses, when a watcher or services are still up.
+  refuses, when a watcher or services are still up. A watcher with
+  `git_sync` may make this switch itself, when its branch was deleted
+  on the remote: see [branch follow](../watch/mf-watch.md#branch-follow).
 - **↻** runs `git fetch` and reloads the list. It is the only control on
   the page that reaches the network.
 - The header shows the branch, dirty or clean, and `↑N ↓M`: commits

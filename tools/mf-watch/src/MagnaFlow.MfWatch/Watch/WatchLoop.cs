@@ -211,10 +211,23 @@ public sealed class WatchLoop(
         catch (GitException ex)
         {
             var conflict = ex as GitConflictException;
-            var key = $"{(conflict is null ? "failed" : "conflict")} {await git.SyncStateAsync()}";
+
+            // Branch follow comes before the notify-once return below: it is tried on every
+            // failing poll, or a successor pushed an hour later would never be seen.
+            string? gone = null;
+            if (conflict is null && config.FollowBranch)
+            {
+                var follow = await TryFollowBranchAsync();
+                if (follow.Switched)
+                    return await PullAfterSwitchAsync();
+                gone = follow.NotSwitched;
+            }
+
+            var kind = conflict is not null ? "conflict" : gone is not null ? $"gone {gone}" : "failed";
+            var key = $"{kind} {await git.SyncStateAsync()}";
             if (key == _pullFailureKey)
             {
-                log($"git pull still failing, state unchanged since the last notice: {ex.Message}");
+                log($"git pull still failing, state unchanged since the last notice: {gone ?? ex.Message}");
                 return null;
             }
 
@@ -222,17 +235,102 @@ public sealed class WatchLoop(
                 return await ResolveConflictAsync(conflict, action);
 
             _pullFailureKey = key;
-            if (conflict is not null)
+            if (gone is not null)
             {
-                log($"git pull --rebase: conflict in {string.Join(", ", conflict.Files)}; rebase aborted, tree unchanged");
-                await notifier.NotifyAsync("mf-watch: git pull conflict",
-                    $"rebase conflict in {string.Join(", ", conflict.Files)}; aborted, nothing dispatched until it is resolved by hand");
+                log(gone);
+                await notifier.NotifyAsync("mf-watch: branch gone", gone);
             }
             else
             {
-                log($"git pull failed: {ex.Message}");
-                await notifier.NotifyAsync("mf-watch: git pull failed", ex.Message);
+                await ReportPullFailureAsync(ex);
             }
+            return null;
+        }
+    }
+
+    private async Task ReportPullFailureAsync(GitException ex)
+    {
+        if (ex is GitConflictException conflict)
+        {
+            log($"git pull --rebase: conflict in {string.Join(", ", conflict.Files)}; rebase aborted, tree unchanged");
+            await notifier.NotifyAsync("mf-watch: git pull conflict",
+                $"rebase conflict in {string.Join(", ", conflict.Files)}; aborted, nothing dispatched until it is resolved by hand");
+        }
+        else
+        {
+            log($"git pull failed: {ex.Message}");
+            await notifier.NotifyAsync("mf-watch: git pull failed", ex.Message);
+        }
+    }
+
+    /// <summary>Branch follow (docs/specs/watch/mf-watch.md#branch-follow), after a pull that failed
+    /// without a conflict. Three answers: default (the branch is not gone, or that cannot be told:
+    /// a plain pull failure), Switched (mf-watch is on the successor now), or NotSwitched (the
+    /// branch is gone and mf-watch stayed; the value is the whole sentence with the reason).
+    /// "Gone" is decided by `ls-remote` alone, never by the pull's error text.</summary>
+    private async Task<(bool Switched, string? NotSwitched)> TryFollowBranchAsync()
+    {
+        string remote, old, reason;
+        IReadOnlyList<string> later;
+        try
+        {
+            if (await git.UpstreamAsync() is not { } upstream)
+                return default;
+            (remote, old) = upstream;
+            var branches = await git.RemoteBranchesAsync(remote);
+            if (branches.Contains(old))
+                return default;
+
+            later = BranchSuccessor.Later(old, branches);
+            if (later.Count == 0)
+                reason = "no successor";
+            else if (later.Count > 1)
+                reason = $"several candidates: {string.Join(", ", later)}";
+            else if (!await git.IsCleanAsync())
+                reason = "the working tree is dirty";
+            else if (await git.UnpushedCountAsync(remote) is var unpushed and > 0)
+                reason = $"{unpushed} local commit(s) are not on {remote}";
+            else
+                reason = "";
+        }
+        catch (GitException)
+        {
+            return default; // the remote or a guard could not be asked: nothing is proven
+        }
+
+        if (reason.Length == 0)
+        {
+            try
+            {
+                await git.SwitchToAsync(remote, later[0]);
+                var switched = $"branch {old} is gone on {remote}; switched to {later[0]}";
+                log(switched);
+                await notifier.NotifyAsync("mf-watch: branch switched", switched);
+                return (true, null);
+            }
+            catch (GitException ex)
+            {
+                reason = ex.Message; // "git fetch failed: …" or "git switch failed: …"
+            }
+        }
+        return (false, $"branch {old} is gone on {remote}; not switched: {reason}");
+    }
+
+    /// <summary>The pull on the successor branch. The switch itself is the activity; a failure here
+    /// is an ordinary pull failure on the new branch. Never recurses: it goes to git directly.</summary>
+    private async Task<bool?> PullAfterSwitchAsync()
+    {
+        try
+        {
+            var pulled = await git.PullAsync();
+            log(pulled ? "git pull: new commits" : "git pull: up to date");
+            _pullFailureKey = null;
+            return true;
+        }
+        catch (GitException ex)
+        {
+            _pullFailureKey = $"{(ex is GitConflictException ? "conflict" : "failed")} {await git.SyncStateAsync()}";
+            await ReportPullFailureAsync(ex);
             return null;
         }
     }

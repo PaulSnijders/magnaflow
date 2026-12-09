@@ -300,4 +300,20 @@ public class WatchConfigLocatePathTests
         Assert.Null(error);
         Assert.Equal(expected, config!.OnConflict);
     }
+
+    [Fact]
+    public void Follow_branch_defaults_to_true_and_can_be_turned_off()
+    {
+        using var project = new TempProject();
+        var on = project.WriteFile("on.yml", "watch:\n  git_sync: true\n");
+        var off = project.WriteFile("off.yml", "watch:\n  follow_branch: false\n");
+        var legacy = project.WriteFile("legacy.yml", "follow_branch: false\n");
+
+        Assert.True(new WatchConfig().FollowBranch);
+        Assert.True(WatchConfig.Load(on).Config!.FollowBranch);
+        Assert.False(WatchConfig.Load(off).Config!.FollowBranch);
+        var (config, _, notice) = WatchConfig.Load(legacy);
+        Assert.False(config!.FollowBranch);
+        Assert.NotNull(notice); // a flat follow_branch is recognised as the old format
+    }
 }

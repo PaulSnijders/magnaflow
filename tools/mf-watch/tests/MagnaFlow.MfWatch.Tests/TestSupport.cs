@@ -138,6 +138,37 @@ public sealed class FakeGitClient : IGitClient
         HeadReads++;
         return Task.FromResult(Head);
     }
+
+    // Branch follow. The defaults describe a branch that still exists on the remote, so a failing
+    // pull stays a plain pull failure.
+    public (string Remote, string Branch)? Upstream = ("origin", "main");
+    public List<string> RemoteBranches = ["main"];
+    public bool LsRemoteFails;
+    public bool Clean = true;
+    public int Unpushed;
+    /// <summary>Non-null: the switch throws a GitException with this message.</summary>
+    public string? SwitchError;
+    /// <summary>Runs on a successful switch (it may change the tree like a checkout would).</summary>
+    public Action<string>? OnSwitch;
+
+    public Task<(string Remote, string Branch)?> UpstreamAsync() => Task.FromResult(Upstream);
+
+    public Task<IReadOnlyList<string>> RemoteBranchesAsync(string remote) =>
+        LsRemoteFails ? throw new GitException("ls-remote failed") : Task.FromResult<IReadOnlyList<string>>(RemoteBranches.ToList());
+
+    public Task<bool> IsCleanAsync() => Task.FromResult(Clean);
+
+    public Task<int> UnpushedCountAsync(string remote) => Task.FromResult(Unpushed);
+
+    public Task SwitchToAsync(string remote, string branch)
+    {
+        if (SwitchError is not null)
+            throw new GitException(SwitchError);
+        Operations.Add($"switch {branch}");
+        Upstream = (remote, branch);
+        OnSwitch?.Invoke(branch);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Runs a delegate instead of a real process, so tests can simulate the worker mutating

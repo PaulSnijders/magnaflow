@@ -18,9 +18,11 @@ public enum PushOutcome
 }
 
 /// <summary>
-/// mf-watch only ever needs pull/push (ontwerp-v0.1.md "Local vs remote"): the working copy,
+/// mf-watch mostly needs pull/push (ontwerp-v0.1.md "Local vs remote"): the working copy,
 /// branch, and remote are all whatever the human already set up on this machine — mf-watch does
-/// not choose branches or remotes the way the worker controller does for work branches.
+/// not choose branches or remotes the way the worker controller does for work branches. The one
+/// exception is branch follow (docs/specs/watch/mf-watch.md#branch-follow): the members at the
+/// bottom, used only after a pull failed.
 /// </summary>
 public interface IGitClient
 {
@@ -42,4 +44,26 @@ public interface IGitClient
     /// <summary>The commit at HEAD, or null when it cannot be read. Best effort: never throws.
     /// Read only around an actions step, to tell whether an action moved HEAD (activity).</summary>
     Task<string?> HeadAsync();
+
+    /// <summary>The current branch's upstream: the remote and the branch name there
+    /// (`branch.&lt;name&gt;.remote` and `.merge`). Null on a detached HEAD or without an upstream.</summary>
+    Task<(string Remote, string Branch)?> UpstreamAsync();
+
+    /// <summary>The branch names the remote has right now (`git ls-remote --heads`): the only test
+    /// for "gone", never the pull's (localised) error text. Throws <see cref="GitException"/> when
+    /// the remote cannot be asked.</summary>
+    Task<IReadOnlyList<string>> RemoteBranchesAsync(string remote);
+
+    /// <summary>`git status --porcelain` is empty.</summary>
+    Task<bool> IsCleanAsync();
+
+    /// <summary>Commits on HEAD that are on no remote-tracking ref of <paramref name="remote"/>.
+    /// Never prunes first: after a squash merge the stale ref of the deleted branch is what proves
+    /// the commits were pushed.</summary>
+    Task<int> UnpushedCountAsync(string remote);
+
+    /// <summary>`git fetch` the remote, then `git switch` to the branch (creating the tracking
+    /// branch when there is no local one). Throws a <see cref="GitException"/> whose message is
+    /// `git fetch failed: …` or `git switch failed: …` with git's stderr.</summary>
+    Task SwitchToAsync(string remote, string branch);
 }

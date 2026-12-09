@@ -14,6 +14,9 @@ namespace MagnaFlow.MfWatch.Config;
 public sealed class WatchConfig
 {
     public bool GitSync { get; init; }
+    /// <summary>Follow a work branch deleted on the remote to its numbered successor
+    /// (docs/specs/watch/mf-watch.md#branch-follow). Only matters with GitSync on.</summary>
+    public bool FollowBranch { get; init; } = true;
     /// <summary>The action run on a rebase conflict (docs/specs/watch/mf-watch.md#git-sync); null = off.</summary>
     public string? OnConflict { get; init; } = DefaultOnConflict;
     public string WorkerCommand { get; init; } = "mf-worker";
@@ -111,6 +114,7 @@ public sealed class WatchConfig
         return (new WatchConfig
         {
             GitSync = section.GitSync ?? false,
+            FollowBranch = section.FollowBranch ?? true,
             // A missing key is the default; an explicit null or empty string turns it off.
             OnConflict = !section.OnConflictSet ? DefaultOnConflict
                 : string.IsNullOrWhiteSpace(section.OnConflict) ? null : section.OnConflict.Trim(),
@@ -127,6 +131,7 @@ public sealed class WatchConfig
     private class ConfigDto
     {
         public bool? GitSync { get; set; }
+        public bool? FollowBranch { get; set; }
 
         // YAML `on_conflict: null` and a missing key both leave a plain string null; the setter
         // tells them apart (only an explicit key turns the default off).
@@ -147,7 +152,7 @@ public sealed class WatchConfig
         public double? WorkerTimeoutMinutes { get; set; }
 
         public bool HasAnyLegacyField() =>
-            GitSync.HasValue || OnConflictSet || Worker is not null || NotifyCommand is not null ||
+            GitSync.HasValue || FollowBranch.HasValue || OnConflictSet || Worker is not null || NotifyCommand is not null ||
             IntervalMinMinutes.HasValue || IntervalMaxMinutes.HasValue ||
             IdleGraceMinutes.HasValue || WorkerTimeoutMinutes.HasValue;
     }

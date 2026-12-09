@@ -14,6 +14,9 @@ MagnaFlow is a set of small tools that run this repo's prompt lane
   cmd, so a finished cmd reaches the remote at once and the next cmd is
   run as the remote has it now. A rebase conflict goes to the
   `resolve-conflicts` action, when the project has one (`actions.md`).
+  With `git_sync` it also follows a work branch that was deleted on the
+  remote to its numbered successor (`fase10` to `fase11`), and
+  otherwise stays put.
 - **mf-worker** executes one cmd: the agent plans and implements it, then
   the build and test commands from `config.yml` run, and the worker
   commits the result and sets the status. `mf-worker action <name>` runs

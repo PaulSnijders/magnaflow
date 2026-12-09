@@ -230,28 +230,42 @@ already notified:
 
 1. The current branch has an upstream (`branch.<name>.remote` and
    `.merge`), and `git ls-remote --heads <remote>` succeeds and does not
-   list that upstream branch. Otherwise this is a plain pull failure.
+   list that upstream branch. Otherwise (also on a detached `HEAD`)
+   this is a plain pull failure. The upstream's branch name is the name
+   the rule works on, also when the local branch is named differently.
 2. **The successor** is a remote branch with the same name shape and
    later numbers. The shape is the name with every run of digits
    replaced by one placeholder, compared exactly: `fase10` and `fase11`
    share a shape, `fase11-fix`, `Fase11` and `dependabot/…` do not. The
    digit runs are compared as numbers, left to right: `fase9` <
-   `fase10`, `week49-2` < `week50-1`. A name without a digit has no
-   successor. Exactly one later branch is the successor. With none or
+   `fase10`, `week49-2` < `week50-1`; the first run that differs
+   decides, and leading zeros do not count. A name without a digit has
+   no successor. Exactly one later branch is the successor. With none or
    several mf-watch stays where it is. Only remote branches count,
    never a local one.
-3. **Guards**: the tree is clean, and every local commit is on the
+3. **Guards**: the tree is clean (`git status --porcelain` is empty,
+   so an untracked file that is not ignored counts as dirty), and every
+   local commit is on the
    remote (`git rev-list HEAD --not --remotes=<remote>` is empty), so
-   nothing is left behind on the old branch.
+   nothing is left behind on the old branch. Nothing is pruned first:
+   after a squash merge the stale remote-tracking ref of the old branch
+   is what proves its commits were pushed. A guard that cannot be
+   checked (git fails) proves nothing, so that is a plain pull failure.
 4. `git fetch <remote>`, `git switch <successor>`, then the pull again.
    The poll goes on as synced, on the new branch's lane, and the switch
-   counts as activity.
+   counts as activity. If that pull fails, it is an ordinary pull
+   failure on the new branch (`git pull failed`, after the `branch
+   switched` notice).
 
 A switch logs `branch <old> is gone on <remote>; switched to <new>` and
-notifies `mf-watch: branch switched`. A gone branch that is not followed
-(no successor, several, a guard, a failed switch) notifies
-`mf-watch: branch gone` with the reason, once per state like any pull
-failure, the reason being part of the state. Nothing is dispatched, and
+notifies `mf-watch: branch switched` with the same sentence. A gone
+branch that is not followed logs and notifies `mf-watch: branch gone`
+with `branch <old> is gone on <remote>; not switched: <reason>`, once
+per state like any pull failure, the reason being part of the state.
+The reasons, checked in this order: `no successor`, `several
+candidates: <a>, <b>`, `the working tree is dirty`, `<n> local
+commit(s) are not on <remote>`, `git fetch failed: <stderr>`, `git
+switch failed: <stderr>`. Nothing is dispatched, and
 every next poll checks again, so a successor pushed later is picked up.
 
 The old local branch is kept. Numbers that start over (`week52-1` to

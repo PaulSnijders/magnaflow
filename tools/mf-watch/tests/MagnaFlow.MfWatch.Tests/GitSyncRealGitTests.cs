@@ -188,4 +188,70 @@ public class GitSyncRealGitTests : IDisposable
         Assert.Equal("mf-worker: 0001-hello -> done", Git(_remote, "log", "-1", "--format=%s", "main"));
         Assert.Equal("", Git(_remote, "rev-list", "--merges", "main"));
     }
+
+    /// <summary>Branch follow: the watcher sits on fase10, the desktop pushes fase11 with a ready
+    /// cmd and deletes fase10 on the remote.</summary>
+    private void MoveRemoteFromFase10ToFase11()
+    {
+        Git(_watcher, "switch", "--quiet", "-c", "fase10");
+        Git(_watcher, "push", "--quiet", "-u", "origin", "fase10");
+        Git(_desktop, "fetch", "--quiet");
+        Git(_desktop, "switch", "--quiet", "-c", "fase11", "origin/fase10");
+        Directory.CreateDirectory(Path.Combine(_desktop, "docs", "prompts"));
+        File.WriteAllText(Path.Combine(_desktop, "docs", "prompts", "0001-cmd-hello.md"), TempProject.CmdMarkdown("ready"));
+        Git(_desktop, "add", "-A");
+        Git(_desktop, "commit", "--quiet", "-m", "lane");
+        Git(_desktop, "push", "--quiet", "-u", "origin", "fase11");
+        Git(_desktop, "push", "--quiet", "origin", "--delete", "fase10");
+    }
+
+    [Fact]
+    public async Task BranchDeletedOnTheRemoteIsFollowedToItsSuccessorAndTheCommandRuns()
+    {
+        MoveRemoteFromFase10ToFase11();
+        var workers = new FakeProcessRunner
+        {
+            OnRunExecutable = (_, _) =>
+            {
+                File.WriteAllText(Path.Combine(_watcher, "docs", "prompts", "0001-cmd-hello.md"), TempProject.CmdMarkdown("done"));
+                Git(_watcher, "add", "-A");
+                Git(_watcher, "commit", "--quiet", "-m", "mf-worker: 0001-hello -> done");
+                return new ProcessResult(0, "", "", false);
+            },
+        };
+        var notifier = new FakeNotifier();
+        var log = new List<string>();
+
+        var activity = await Loop(notifier, workers, log).PollOnceAsync();
+
+        Assert.True(activity);
+        Assert.Equal("fase11", Git(_watcher, "symbolic-ref", "--short", "HEAD"));
+        Assert.Equal("origin/fase11", Git(_watcher, "rev-parse", "--abbrev-ref", "@{u}"));
+        Assert.Equal("run", Assert.Single(workers.ExecutableCalls).Arguments[0]);
+        Assert.Equal("mf-watch: branch switched", Assert.Single(notifier.Notifications, n => n.Title.StartsWith("mf-watch:")).Title);
+        Assert.Contains("branch fase10 is gone on origin; switched to fase11", log);
+        Assert.Equal("mf-worker: 0001-hello -> done", Git(_remote, "log", "-1", "--format=%s", "fase11"));
+        Assert.Contains("fase10", Git(_watcher, "branch", "--list", "fase10")); // the old local branch is kept
+        Assert.DoesNotContain("fase10", Git(_remote, "branch", "--list")); // and not pushed back
+    }
+
+    [Fact]
+    public async Task BranchDeletedOnTheRemoteIsNotFollowedWhileALocalCommitIsUnpushed()
+    {
+        MoveRemoteFromFase10ToFase11();
+        Commit(_watcher, "worker.md", "not pushed yet\n", "unpushed work");
+        var head = Git(_watcher, "rev-parse", "HEAD");
+        var workers = new FakeProcessRunner();
+        var notifier = new FakeNotifier();
+        var loop = Loop(notifier, workers);
+
+        await loop.PollOnceAsync();
+        await loop.PollOnceAsync();
+
+        Assert.Equal("fase10", Git(_watcher, "symbolic-ref", "--short", "HEAD"));
+        Assert.Equal(head, Git(_watcher, "rev-parse", "HEAD"));
+        Assert.Empty(workers.ExecutableCalls);
+        var notification = Assert.Single(notifier.Notifications);
+        Assert.Equal(("mf-watch: branch gone", "branch fase10 is gone on origin; not switched: 1 local commit(s) are not on origin"), notification);
+    }
 }

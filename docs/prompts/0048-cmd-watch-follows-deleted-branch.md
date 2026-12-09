@@ -1,9 +1,10 @@
 ---
 title: "mf-watch follows a work branch that was deleted on the remote"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/watch/mf-watch.md
+attempts: 1
 ---
 
 ## Context

@@ -70,6 +70,57 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
         }
     }
 
+    public async Task<(string Remote, string Branch)?> UpstreamAsync()
+    {
+        var head = await TryGitAsync("symbolic-ref", "--short", "HEAD");
+        var branch = head.StdOut.Trim();
+        if (!head.Succeeded || branch.Length == 0)
+            return null; // detached HEAD
+
+        var remote = await TryGitAsync("config", "--get", $"branch.{branch}.remote");
+        var merge = await TryGitAsync("config", "--get", $"branch.{branch}.merge");
+        const string heads = "refs/heads/";
+        var mergeRef = merge.StdOut.Trim();
+        if (!remote.Succeeded || !merge.Succeeded || remote.StdOut.Trim().Length == 0 ||
+            !mergeRef.StartsWith(heads, StringComparison.Ordinal) || mergeRef.Length == heads.Length)
+            return null;
+        return (remote.StdOut.Trim(), mergeRef[heads.Length..]);
+    }
+
+    public async Task<IReadOnlyList<string>> RemoteBranchesAsync(string remote)
+    {
+        const string heads = "refs/heads/";
+        var output = await GitAsync("ls-remote", "--heads", remote);
+        return output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('\t', 2))
+            .Where(parts => parts.Length == 2 && parts[1].StartsWith(heads, StringComparison.Ordinal))
+            .Select(parts => parts[1][heads.Length..])
+            .ToList();
+    }
+
+    public async Task<bool> IsCleanAsync() =>
+        (await GitAsync("status", "--porcelain")).Trim().Length == 0;
+
+    public async Task<int> UnpushedCountAsync(string remote)
+    {
+        var output = (await GitAsync("rev-list", "--count", "HEAD", "--not", $"--remotes={remote}")).Trim();
+        return int.TryParse(output, out var count)
+            ? count
+            : throw new GitException($"git rev-list --count gave '{output}'");
+    }
+
+    public async Task SwitchToAsync(string remote, string branch)
+    {
+        var fetch = await TryGitAsync("fetch", "--quiet", remote);
+        if (!fetch.Succeeded)
+            throw new GitException($"git fetch failed: {fetch.StdErr.Trim()}");
+        // switch, not checkout: it creates the tracking branch from <remote>/<branch> and cannot
+        // detach HEAD. An existing local branch of that name is simply switched to.
+        var result = await TryGitAsync("switch", branch);
+        if (!result.Succeeded)
+            throw new GitException($"git switch failed: {result.StdErr.Trim()}");
+    }
+
     private async Task<bool> RebaseInProgressAsync()
     {
         foreach (var dir in new[] { "rebase-merge", "rebase-apply" })
