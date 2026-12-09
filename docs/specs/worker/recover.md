@@ -19,14 +19,20 @@ Arguments as for [run](run.md#usage).
 ## Order
 
 Config, the work-branch guard and the id lookup come first, as for
-`run`. Then, and nothing is written until all of these pass:
+`run`. On a work branch `recover` is refused like any other refusal
+here (exit 3, one `refused:` line). A `hooks.after_run` script that
+does not resolve is exit 2, as in the run's preconditions. Then, and
+nothing is written until all of these pass:
 
 1. The status is `running`. Any other status is refused.
 2. `.magnaflow/<id>/state.yml` exists. Without it no worker on this
    machine claimed the run, so it is not this machine's to judge (it
-   may be running by hand or elsewhere): refused.
+   may be running by hand or elsewhere): refused. A file that names no
+   process (no readable `pid` and `started`) proves nothing either:
+   refused.
 3. That worker is not live. A live one is refused, naming its PID.
-4. The working tree is clean (`git status --porcelain` is empty). A
+4. The working tree is clean (`git status --porcelain` is empty; a
+   `state.yml` itself never counts). A
    dirty tree is refused: what the interrupted agent left behind is for
    a human to commit or discard, never for a new run to build on
    unseen.
@@ -77,6 +83,11 @@ run set back to ready (attempt 1/3 used)` or `interrupted 3 times:
 aborted`. A refusal is one stdout line `refused: <reason>`, which
 mf-watch and the cockpit show as it is: `<id> is done, not running`,
 `<id> was not claimed by a worker on this machine`, `<id> is still
-running (pid 48213)`, `the working tree has changes (4 paths)`.
+running (pid 48213)`, `the working tree has changes (4 paths)`. The
+two others: `<id> has an unreadable state.yml` and `the working copy
+is on '<branch>', the work branch of <other id>`. Lines before the
+outcome line (the push, and at `max_attempts` `mf-run start` and the
+hook around it) are prefixed `[<id>]` too; after a set-back the outcome
+line is the last one.
 
 Why: decisions/0028-interrupted-runs-recover-themselves.md

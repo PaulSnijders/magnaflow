@@ -55,8 +55,16 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
     public async Task<bool> IsAvailableAsync() =>
         (await TryGitAsync("--version")).Succeeded;
 
+    /// <summary>
+    /// A worker's state.yml is never "a change in the tree": it is machine-local by nature, also in
+    /// a project that still tracks `.magnaflow/` (evidence-layout.md#state-yml). Without this an
+    /// in-flight or leftover one would make the tree dirty there, for the next run and for
+    /// `recover`. Everywhere else `.magnaflow/*` is ignored and the pathspec changes nothing.
+    /// </summary>
+    private static readonly string[] ExceptRunState = ["--", ".", ":(exclude,glob).magnaflow/*/state.yml"];
+
     public async Task<bool> IsWorkingTreeCleanAsync() =>
-        (await GitAsync("status", "--porcelain")).Trim().Length == 0;
+        (await GitAsync(["status", "--porcelain", .. ExceptRunState])).Trim().Length == 0;
 
     public async Task<string> GetCurrentBranchAsync()
     {
@@ -114,7 +122,11 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
         // not ask, and then `git add` itself is the better judge.
         if ((await TryGitAsync("check-ignore", "-q", "--", path)).ExitCode == 0)
             return;
-        await GitAsync("add", "--", path);
+        // Never a run's state.yml: it describes a process on this machine, not the run's result.
+        if (Directory.Exists(absolute))
+            await GitAsync("add", "--", path, $":(exclude){path.TrimEnd('/')}/state.yml");
+        else
+            await GitAsync("add", "--", path);
     }
 
     public async Task StageAllExceptBookkeepingAsync() =>
@@ -130,7 +142,7 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
         await GitAsync(["commit", "--quiet", "-m", message, "--", .. relativePaths.Select(p => p.Replace('\\', '/'))]);
 
     public async Task<IReadOnlyList<string>> GetDirtyPathsAsync() =>
-        (await GitAsync("-c", "core.quotePath=false", "status", "--porcelain"))
+        (await GitAsync(["-c", "core.quotePath=false", "status", "--porcelain", .. ExceptRunState]))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.TrimEnd('\r'))
             .Where(line => line.Length > 3)

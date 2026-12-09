@@ -92,6 +92,19 @@ public static class RstFile
                 ? $"Completed after {attempts} attempt(s), but the agent wrote no report of its own — read claude.log to see what happened."
                 : $"Aborted after {attempts} attempt(s) and the agent wrote no report of its own — read claude.log before deciding what to do next.");
 
+    /// <summary>
+    /// The fallback rst of a command that `mf-worker recover` ends `aborted`: its runs were
+    /// interrupted until the attempts were used up (docs/specs/worker/recover.md).
+    /// </summary>
+    public static void WriteInterruptedFallback(string path, int attempts, int maxAttempts, string? title = null) =>
+        Write(
+            path,
+            $"Nothing was finished: the command was interrupted {attempts} time(s) (its worker was killed, or stopped on a git failure) and was not started again.",
+            decisions: null,
+            abortReason: $"interrupted {attempts} time(s): all {maxAttempts} attempt(s) are used, so `mf-worker recover` did not start it again",
+            title: title,
+            summary: $"Aborted: the run was interrupted {attempts} time(s) and was not started again — find out what keeps stopping the worker, then set it back to ready.");
+
     /// <summary>Appends a warning section to an already-written rst (ontwerp-v0.1.md, mf-run
     /// "Worker integration": a post-terminal `mf-run start` failure is "a warning, never a retry" —
     /// it must not overwrite the agent's own report, only add to it.</summary>

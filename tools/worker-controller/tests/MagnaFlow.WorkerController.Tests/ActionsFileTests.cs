@@ -28,7 +28,7 @@ public class ActionsFileTests
 
         Assert.Null(error);
         Assert.Equal(["check-board", "nightly", "resolve-conflicts"], actions!.Select(a => a.Name));
-        var board = actions[0];
+        var board = actions![0];
         Assert.Equal("Sync the board", board.Description);
         Assert.Equal(["--assignee", "paul"], board.Args);
         Assert.Equal(10, board.EveryMinutes);

@@ -86,7 +86,10 @@ on, see [branch follow](#branch-follow).
    - anything else: `<id>: error`.
 
    Once per interruption: an id is not tried again by this process
-   until mf-watch has dispatched it once more. So a refusal does not
+   until mf-watch has dispatched it once more (also after an error).
+   The scans after a dispatch ask too, so a run that mf-watch itself
+   timed out is set back in the same poll and dispatched at the next
+   one. So a refusal does not
    repeat every poll; after the human has cleaned up, the cockpit's
    Reset to ready (or `mf-worker recover` by hand) is the way on.
 4. Only when the pull succeeded (or `git_sync` is off): the first
@@ -381,7 +384,8 @@ machine-local and never committed.
 
 Ctrl+C stops the loop, not the worker. It logs `shutdown requested,
 finishing current poll...`. From then on no new poll starts and no
-further `ready` command is dispatched and no action is started. A sleep ends at once. A worker
+further `ready` command is dispatched, no action is started and no
+`recover` is asked for. A sleep ends at once. A worker
 already running is left to finish its command, bounded only by
 `worker_timeout_minutes`. Its outcome is logged and notified, and the
 poll still ends with its `git_sync` push. An action still running

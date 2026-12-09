@@ -170,49 +170,6 @@ public class WatchLoopTests
     }
 
     [Fact]
-    public async Task WorkerCrashLeavingStatusStuckRunningIsNotifiedAsErrorAndNotAgainNextPoll()
-    {
-        using var project = new TempProject();
-        project.WriteCmd("0001-hello", status: "ready");
-        // Worker crashes mid-run: exits 0 (killed externally, no exit-code signal) but never
-        // transitioned status out of "running" before dying.
-        var processes = new FakeProcessRunner
-        {
-            OnRunExecutable = (_, _) =>
-            {
-                File.WriteAllText(project.CmdPath("0001-hello"), TempProject.CmdMarkdown(status: "running"));
-                return new ProcessResult(0, "", "", false);
-            },
-        };
-        var notifier = new FakeNotifier();
-        var loop = new WatchLoop(Config(), new FakeGitClient(), processes, project.Root, _ => { }, notifier);
-
-        await loop.PollOnceAsync();
-        Assert.Single(notifier.Notifications);
-        Assert.Contains("error", notifier.Notifications[0].Title);
-
-        // Next poll: the file is still "running" but mf-watch already surfaced it — no repeat.
-        await loop.PollOnceAsync();
-        Assert.Single(notifier.Notifications);
-    }
-
-    [Fact]
-    public async Task RunningStatusFoundOnStartupIsNotifiedOnceNotEveryPoll()
-    {
-        using var project = new TempProject();
-        project.WriteCmd("0001-stale", status: "running");
-        var notifier = new FakeNotifier();
-        var loop = new WatchLoop(Config(), new FakeGitClient(), new FakeProcessRunner(), project.Root, _ => { }, notifier);
-
-        await loop.PollOnceAsync();
-        await loop.PollOnceAsync();
-        await loop.PollOnceAsync();
-
-        var notification = Assert.Single(notifier.Notifications);
-        Assert.Contains("stale running", notification.Title);
-    }
-
-    [Fact]
     public async Task GitSyncPullsBeforeScanAndPushesAfter()
     {
         using var project = new TempProject();

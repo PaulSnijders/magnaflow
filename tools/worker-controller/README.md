@@ -30,6 +30,7 @@ mf-worker next            # execute the first ready command (ID order)
 mf-worker run-all         # drain all ready commands one by one, then stop
 mf-worker status          # read-only command overview (never writes)
 mf-worker action <name>   # run one project action from .magnaflow/actions.yml once
+mf-worker recover <cmd-id> # set an interrupted run back (a command left running by a worker that is gone)
 ```
 
 All commands accept `--project <path>` (default: current directory): a
@@ -77,7 +78,8 @@ my-project/
         ├── claude.log               # raw agent output, plan phase + every attempt
         ├── build.log
         ├── test.log                 # only when test: is configured
-        └── session.yml              # the agent session ID this command last ended with
+        ├── session.yml              # the agent session ID this command last ended with
+        └── state.yml                # only while a run is in flight: the worker's PID, phase and attempt
 ```
 
 Everything in `.magnaflow/` except `config.yml` is machine-local and should be
@@ -128,12 +130,35 @@ If the target project has a root `CLAUDE.md` and/or a constitution file
 content goes into every phase's agent instructions automatically. No need to
 list them under `specs:`. Neither file is required.
 
+## Interrupted runs
+
+A worker that is killed (a watcher stop, an install, mf-watch's timeout, a
+reboot) leaves its command `running`. While it runs, the worker keeps
+`.magnaflow/<id>/state.yml`: its own PID and start time, the phase and the
+attempt. That file is the proof `mf-worker recover <cmd-id>` needs:
+
+- `running`, a `state.yml` whose process is gone, and a clean tree: the
+  command goes back to `ready` at the cost of one attempt
+  (`mf-worker: <id> -> ready (interrupted, attempt 1/3 used)`). At
+  `max_attempts` it ends `aborted` instead, with a report that says so.
+- Anything else is refused (exit 3, one line `refused: <reason>`) and nothing
+  is changed: the worker is still alive, the tree has changes, or there is no
+  `state.yml` (the command runs by hand, on another machine, or was claimed by
+  a worker from before this file existed). Those wait for a human: clean up
+  the tree and run `recover` again, or edit the status by hand.
+
+mf-watch asks for it by itself at every poll, and the cockpit's Reset to
+ready asks for it on a click. `mf-worker run` on a `running` command is still
+refused. Details: [recover](../../docs/specs/worker/recover.md),
+[state.yml](../../docs/specs/concepts/evidence-layout.md#state-yml).
+
 ## Exit codes
 
 The specs own these: [`run`](../../docs/specs/worker/run.md#exit-codes),
 [`next`](../../docs/specs/worker/next.md#exit-codes),
 [`run-all`](../../docs/specs/worker/run-all.md#exit-codes),
-[`status`](../../docs/specs/worker/status.md#exit-codes). In short:
+[`status`](../../docs/specs/worker/status.md#exit-codes),
+[`recover`](../../docs/specs/worker/recover.md#exit-codes). In short:
 
 | Code | Meaning |
 |------|---------|
@@ -144,7 +169,7 @@ The specs own these: [`run`](../../docs/specs/worker/run.md#exit-codes),
 | 4 | environment: git or agent unavailable, detached HEAD, or a git failure mid-run |
 
 `run-all` keeps going past 1 and 2, but stops at once on 3 or 4. `status`
-always exits 0.
+always exits 0. `recover`: 0 set back to `ready`, 1 ended `aborted`, 3 refused.
 
 ## Agent sessions
 

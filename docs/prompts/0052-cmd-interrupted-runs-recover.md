@@ -1,6 +1,6 @@
 ---
 title: "A killed worker no longer leaves its command stuck: state.yml, mf-worker recover, and mf-watch asks for it"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/evidence-layout.md
@@ -9,6 +9,7 @@ specs:
   - docs/specs/concepts/command-lifecycle.md
   - docs/specs/watch/mf-watch.md
   - docs/decisions/0028-interrupted-runs-recover-themselves.md
+attempts: 1
 ---
 
 ## Context

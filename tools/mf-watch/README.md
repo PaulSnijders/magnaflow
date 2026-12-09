@@ -115,7 +115,18 @@ next at bat: a run finished (`done`/`aborted`), a run raised `questions`, or
 an error occurred (git pull conflict or failure, once per state; a conflict
 the `on_conflict` action resolved; push failure; the branch was deleted on the
 remote, whether mf-watch switched to its successor or stayed put; worker
-exited unexpectedly; a `running` command left stuck by an earlier crash).
+exited unexpectedly).
+
+A command found `running` at a poll is not a run of this mf-watch, so it may
+be an interrupted one (its worker was killed). mf-watch asks the worker to set
+it back, `mf-worker recover <id>`, and reports the answer:
+`<id>: interrupted, queued again` (it is `ready` again and is dispatched in
+the same poll), `<id>: aborted` (its attempts were used up), or
+`<id>: stale running` with the worker's reason when it refused (changes in the
+tree, a worker that is still alive, or a command this machine did not claim).
+A refusal is said once; after cleaning up, the cockpit's Reset to ready or
+`mf-worker recover <id>` by hand is the way on. Stopping the watcher is
+therefore no way to cancel a command: the next start runs it again.
 When mf-watch switches and when it does not:
 [branch follow](../../docs/specs/watch/mf-watch.md#branch-follow).
 `{title}` and `{message}`

@@ -12,6 +12,9 @@ public class CliTests
     [InlineData("frobnicate")]
     [InlineData("next", "--force")]
     [InlineData("run-all", "stray")]
+    [InlineData("recover")]
+    [InlineData("recover", "0001-x", "extra")]
+    [InlineData("recover", "0001-x", "--force")]
     [InlineData("action")]
     [InlineData("action", "hello", "--trigger", "cron")]
     [InlineData("action", "hello", "extra")]
@@ -24,6 +27,7 @@ public class CliTests
         Assert.Equal(ExitCodes.UsageError, exit);
         Assert.StartsWith("mf-worker: ", stderr.ToString());
         Assert.Contains("usage: mf-worker run <cmd-id>", stderr.ToString());
+        Assert.Contains("mf-worker recover <cmd-id> [--project <path>]", stderr.ToString());
     }
 
     [Theory]
@@ -50,6 +54,7 @@ public class CliTests
         Assert.Equal(ExitCodes.Success, exit);
         var help = stdout.ToString();
         Assert.Contains("first ready command in ID order", help);
+        Assert.Contains("recover", help);
         Assert.DoesNotContain("pending task", help);
         Assert.DoesNotContain("folder-name", help);
     }

@@ -280,12 +280,16 @@ public sealed class FakeAgentRunner : IAgentRunner
     /// doing something the worker did not, such as committing on its own.</summary>
     public Action? OnNextRun;
 
+    /// <summary>Fires on every agent invocation.</summary>
+    public Action? OnRun;
+
     public Task<bool> IsAvailableAsync(string workingDirectory) => Task.FromResult(Available);
 
     public Task<AgentResult> RunAsync(string prompt, string? resumeSessionId, string workingDirectory,
         Action<string> onRawOutputLine, CancellationToken cancellationToken = default)
     {
         Prompts.Add(prompt);
+        OnRun?.Invoke();
         ResumeIds.Add(resumeSessionId);
         WorkingDirectories.Add(workingDirectory);
         var hook = OnNextRun;
@@ -320,6 +324,9 @@ public sealed class FakeProcessRunner : IProcessRunner
 
     public List<TimeSpan?> ExecutableTimeouts = [];
 
+    /// <summary>Fires on every RunShellAsync call (a build or test command), before its result.</summary>
+    public Action<string>? OnShell;
+
     public Task<ProcessResult> RunExecutableAsync(string executable, IReadOnlyList<string> arguments,
         string workingDirectory, Action<string>? onOutputLine = null, TimeSpan? timeout = null,
         string? standardInput = null, CancellationToken cancellationToken = default)
@@ -343,10 +350,20 @@ public sealed class FakeProcessRunner : IProcessRunner
         Action<string>? onOutputLine = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ShellCommands.Add(commandLine);
+        OnShell?.Invoke(commandLine);
         var result = ShellResults.Count > 0 ? ShellResults.Dequeue() : new ProcessResult(0, "ok", "", false);
         onOutputLine?.Invoke(result.StdOut);
         return Task.FromResult(result);
     }
+}
+
+/// <summary>The process table as a test wants it: PID to start time. A PID that is not listed
+/// does not exist.</summary>
+public sealed class FakeProcessProbe : IProcessProbe
+{
+    public Dictionary<int, DateTimeOffset> Processes = [];
+
+    public DateTimeOffset? StartTimeUtc(int pid) => Processes.TryGetValue(pid, out var started) ? started : null;
 }
 
 public static class TestConfig

@@ -38,7 +38,8 @@ config or actions. They only need to be installed where the watcher runs.
 | `.magnaflow/actions.yml` | yes, optional | the project: named jobs |
 | everything else in `.magnaflow/` | never | the tools, machine-local |
 
-The machine-local rest is the worker's per-cmd logs and `session.yml`,
+The machine-local rest is the worker's per-cmd logs, `session.yml` and
+`state.yml`,
 the watcher's log and lock, mf-run's `run/` and `stable/`, and the
 actions' `.log`, `.last.yml` and `.request`. `.gitignore` carries:
 
@@ -50,6 +51,30 @@ actions' `.log`, `.last.yml` and `.request`. `.gitignore` carries:
 
 Never commit or hand-edit the machine-local files. Read them to answer
 "why".
+
+## A cmd that stays `running`
+
+A worker that is killed (the watcher was stopped, an install, the
+watcher's timeout, a reboot) leaves its cmd `running`. While it runs,
+the worker keeps `.magnaflow/<id>/state.yml` with its own process, the
+phase and the attempt.
+
+- **By itself**: at its next poll mf-watch asks `mf-worker recover
+  <id>`. When that worker is gone and the tree is clean, the cmd goes
+  back to `ready` at the cost of one attempt and is run again. When the
+  attempts are used up it ends `aborted`. The watcher's log says
+  `recovering` and then the outcome.
+- **A human is needed** when `recover` refuses; the log and the
+  notification `<id>: stale running` give the reason. Changes in the
+  tree: commit or discard them. On a work branch: check out the
+  orchestration branch. No `state.yml`: the cmd is run by hand
+  (`/cmd-go`) or on another machine, and no tool touches it; when it is
+  really dead, set `status:` by hand and commit.
+- **By hand** it is the same command: `mf-worker recover <id>` in the
+  project root, or Reset to ready in the cockpit. `mf-worker run` on a
+  `running` cmd is always refused.
+- Stopping the watcher does not cancel a cmd: the next start runs it
+  again. To cancel, stop the watcher and set the status by hand.
 
 ## Standing rules
 

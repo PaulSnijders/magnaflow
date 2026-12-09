@@ -81,6 +81,14 @@ phase_since: 2026-12-09T12:51:02Z
   to `ready`, a failed claim. It stays when the worker stops and leaves
   the command `running` (a git failure that exits 4), and of course
   when the worker is killed.
+- **Never fails a run**: when it cannot be written or deleted, the
+  worker prints one line and goes on.
+- **Never a change in the tree, never committed**: in a project that
+  still tracks `.magnaflow/`, the worker's clean-tree checks (the run's
+  dirty-tree guard, `recover`, the after-run hook's check) leave
+  `.magnaflow/*/state.yml` out, and staging the evidence folder leaves
+  it out too. The logs of an interrupted run do count there, so in
+  such a project `recover` refuses on them.
 - **A worker is live** when `state.yml` exists, a process with that PID
   exists and its OS start time matches `started` within ±2 s: the
   PID-reuse guard of [mf-watch's lock file](watch-supervision.md#lock-file).
@@ -138,5 +146,5 @@ committed as before. The work commit always excludes `.magnaflow/`.
 
 DRAFT: generated from code, not human-reviewed.
 
-Code: tools/worker-controller/src/MagnaFlow.WorkerController/Execution/AttemptLogWriter.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/SessionEvidence.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/GitClient.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Evidence/EvidenceReader.cs, tools/mf-run/src/MagnaFlow.MfRun/Runtime/StableInstance.cs, .gitignore
+Code: tools/worker-controller/src/MagnaFlow.WorkerController/Execution/AttemptLogWriter.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/SessionEvidence.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/RunState.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/IProcessProbe.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/RecoverCommand.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/GitClient.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Evidence/EvidenceReader.cs, tools/mf-run/src/MagnaFlow.MfRun/Runtime/StableInstance.cs, .gitignore
 Why: prompts/0017-cmd-terminal-commit-survives-evidence-staging.md, decisions/0018-stable-instance.md, decisions/0028-interrupted-runs-recover-themselves.md

@@ -58,10 +58,10 @@ public sealed class WatchLoop(
     /// out: actions refused in that poll. Null without actions.yml or a scheduled action.</summary>
     public DateTimeOffset? NextActionDue { get; private set; }
 
-    // In-memory only (v0.1 scope, no persistence): a stale `running` command is surfaced once per
-    // mf-watch process lifetime, same philosophy as `questions` — the daemon does not nag on
-    // every subsequent poll for something already handed to the human (ontwerp-v0.1.md "Guards").
-    private readonly HashSet<string> _notifiedStaleIds = [];
+    // In-memory only: the `running` commands this process already asked the worker to recover
+    // (docs/specs/watch/mf-watch.md#one-poll step 3). Once per interruption: an id leaves the set
+    // when mf-watch dispatches it again, so a refusal is said once and not on every poll.
+    private readonly HashSet<string> _recoverTried = [];
 
     // The last pull failure that was notified (docs/prompts/0025): a diverged or unreachable remote
     // is said once, not every poll. Cleared by the next successful pull.
@@ -144,7 +144,15 @@ public sealed class WatchLoop(
         }
 
         var commands = PromptStatusScanner.Scan(projectRoot, warning => log($"scan warning: {warning}"));
-        NotifyNewStaleRunning(commands);
+
+        // A `running` command at a scan is not a run of this process (it waits for its one worker):
+        // it may be an interrupted run. The worker decides; one that it set back is `ready` in the
+        // fresh scan and is dispatched below, in queue order. Never on an unsynced tree.
+        if (synced && await RecoverInterruptedAsync(commands, cancellationToken))
+        {
+            activity = true;
+            commands = PromptStatusScanner.Scan(projectRoot, warning => log($"scan warning: {warning}"));
+        }
 
         // A tree that could not be synced may be behind the remote: never dispatch on it
         // (docs/prompts/0025). The next poll whose pull succeeds picks the ready commands up.
@@ -183,7 +191,8 @@ public sealed class WatchLoop(
             }
 
             commands = PromptStatusScanner.Scan(projectRoot, warning => log($"scan warning: {warning}"));
-            NotifyNewStaleRunning(commands);
+            if (await RecoverInterruptedAsync(commands, cancellationToken))
+                commands = PromptStatusScanner.Scan(projectRoot, warning => log($"scan warning: {warning}"));
         }
 
         activity |= await RunActionsAsync(synced, cancellationToken);
@@ -684,15 +693,76 @@ public sealed class WatchLoop(
         }
     }
 
-    private void NotifyNewStaleRunning(IReadOnlyList<ScannedCommand> commands)
+    /// <summary>Poll step 3: asks the worker to set back every `running` command not asked about
+    /// yet. Returns true when one is `ready` again, so the caller scans the lane once more.
+    /// mf-watch decides nothing itself and reads no state.yml: the exit code is the answer.</summary>
+    private async Task<bool> RecoverInterruptedAsync(IReadOnlyList<ScannedCommand> commands, CancellationToken cancellationToken)
     {
+        var setBack = false;
         foreach (var cmd in commands)
         {
-            if (!cmd.IsRunning || !_notifiedStaleIds.Add(cmd.Id))
+            if (cancellationToken.IsCancellationRequested)
+                break; // shutdown: nothing new is started; the next instance asks
+            if (!cmd.IsRunning || !_recoverTried.Add(cmd.Id))
                 continue;
-            log($"[{cmd.Id}] found with status 'running' but mf-watch did not start it — a previous run may have been interrupted");
-            _ = notifier.NotifyAsync($"{cmd.Id}: stale running", "a previous run may have been interrupted; inspect and reset status manually");
+            setBack |= await RecoverOneAsync(cmd);
         }
+        return setBack;
+    }
+
+    /// <summary>Spawns `mf-worker recover` for one command (docs/specs/worker/recover.md) and tells
+    /// the human what came of it. Returns true when the command was set back to `ready`.</summary>
+    private async Task<bool> RecoverOneAsync(ScannedCommand cmd)
+    {
+        var title = cmd.Title ?? cmd.Id;
+        log($"[{cmd.Id}] found 'running' with no run in flight — recovering");
+
+        var args = new List<string> { "recover", "--project", projectRoot, cmd.Id };
+        args.AddRange(config.WorkerArgs);
+
+        ProcessResult result;
+        _dispatching = true; // at max_attempts the worker runs `mf-run start` and the after-run hook
+        try
+        {
+            result = await processes.RunExecutableAsync(
+                config.WorkerCommand, args, projectRoot,
+                line => log($"[{cmd.Id}] {line}"), config.WorkerTimeout);
+        }
+        finally
+        {
+            _dispatching = false;
+        }
+
+        var lines = result.StdOut.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        if (!result.TimedOut && result.ExitCode == 0)
+        {
+            // The worker's last line says how many attempts are used.
+            var idPrefix = $"[{cmd.Id}] ";
+            var last = lines.LastOrDefault() ?? "interrupted run set back to ready";
+            if (last.StartsWith(idPrefix, StringComparison.Ordinal))
+                last = last[idPrefix.Length..];
+            await notifier.NotifyAsync($"{cmd.Id}: interrupted, queued again", last);
+            return true;
+        }
+        if (!result.TimedOut && result.ExitCode == 1)
+        {
+            log($"[{cmd.Id}] interrupted and out of attempts; status is now 'aborted'");
+            await notifier.NotifyAsync($"{cmd.Id}: aborted", $"{title} finished (aborted)");
+            return false;
+        }
+        if (!result.TimedOut && result.ExitCode == 3)
+        {
+            var reason = lines.FirstOrDefault(l => l.StartsWith(RefusedPrefix, StringComparison.Ordinal))?[RefusedPrefix.Length..]
+                ?? "the worker refused to set it back (exit 3)";
+            log($"[{cmd.Id}] stays 'running': {reason}");
+            await notifier.NotifyAsync($"{cmd.Id}: stale running", reason);
+            return false;
+        }
+
+        var what = result.TimedOut ? "timed out" : $"exited {result.ExitCode}";
+        log($"[{cmd.Id}] recover {what} — unexpected");
+        await notifier.NotifyAsync($"{cmd.Id}: error", $"recover {what}; the command may still be 'running' — inspect manually");
+        return false;
     }
 
     // Deliberately no cancellation token: shutdown stops the loop (no new dispatch, no new poll),
@@ -702,6 +772,7 @@ public sealed class WatchLoop(
     {
         var title = cmd.Title ?? cmd.Id;
         log($"[{cmd.Id}] spawning worker");
+        _recoverTried.Remove(cmd.Id); // a new run: if it is interrupted too, that is asked about again
 
         var args = new List<string> { "run", "--project", projectRoot, cmd.Id };
         args.AddRange(config.WorkerArgs);
@@ -736,7 +807,6 @@ public sealed class WatchLoop(
         }
 
         var after = PromptStatusScanner.ReadStatus(cmd.FilePath);
-        _notifiedStaleIds.Add(cmd.Id); // whatever state it lands in, this run has already been observed
 
         if (result.ExitCode is 0 or 1 && after is "questions" or "done" or "aborted")
         {
