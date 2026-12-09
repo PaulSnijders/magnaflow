@@ -192,7 +192,7 @@ public class StableInstanceTests : IDisposable
     /// <summary>An instance with the hook configured; <paramref name="hook"/> scripts its result.</summary>
     private StableInstance HookInstance(Func<FakeProcessSpawner.RunCall, CommandResult>? hook = null)
     {
-        var hookPath = _project.WriteFile("hooks/after-promote.sh", "stub");
+        var hookPath = Path.GetFullPath(_project.WriteFile("hooks/after-promote.sh", "stub")); // full path: the separators the resolver gives on Windows
         var inner = _spawner.OnRun!;
         _spawner.OnRun = call =>
         {

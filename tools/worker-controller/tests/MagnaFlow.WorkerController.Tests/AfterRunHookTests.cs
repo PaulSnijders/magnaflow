@@ -17,7 +17,8 @@ public class AfterRunHookTests : IDisposable
     private readonly List<string> _info = [];
     private readonly string _hookPath;
 
-    public AfterRunHookTests() => _hookPath = _project.WriteFile(Hook + ".sh", "#!/bin/sh\n");
+    // Full path: the separators the resolver gives on Windows.
+    public AfterRunHookTests() => _hookPath = Path.GetFullPath(_project.WriteFile(Hook + ".sh", "#!/bin/sh\n"));
 
     public void Dispose() => _project.Dispose();
 
