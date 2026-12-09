@@ -395,7 +395,7 @@ function Page({ state: s }) {
   const [dialogKey, setDialogKey] = useState(0);
   const openDialog = () => { setDialogKey(dialogKey + 1); setDialogOpen(true); };
   return html`
-    <main>
+    <main class="narrow">
       <${AttentionCard} projects=${s.projects} error=${s.loadError}/>
       <${ProjectsCard} projects=${s.projects} branchFor=${s.branchFor} onAdd=${openDialog}/>
     </main>

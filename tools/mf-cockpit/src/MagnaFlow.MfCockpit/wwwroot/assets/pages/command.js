@@ -50,7 +50,7 @@ async function load() {
 function LaneFileView({ file, emptyText }) {
   if (!file.exists) return html`<span class="muted">${emptyText}</span>`;
   const { fields, body } = Cockpit.splitFrontmatter(file.content);
-  return [html`<${Frontmatter} fields=${fields}/>`, html`<${Markdown} source=${body} project=${project}/>`];
+  return [html`<${Frontmatter} fields=${fields}/>`, html`<${Markdown} class="md-prose" source=${body} project=${project}/>`];
 }
 
 /** @param {{detail: CommandDetail}} props */

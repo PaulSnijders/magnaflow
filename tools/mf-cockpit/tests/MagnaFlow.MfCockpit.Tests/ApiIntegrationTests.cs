@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using MagnaFlow.MfCockpit.Infrastructure;
 using MagnaFlow.MfCockpit.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MagnaFlow.MfCockpit.Tests;
 
@@ -474,6 +476,26 @@ public class ApiIntegrationTests : IDisposable
         Assert.Contains("status: ready", File.ReadAllText(_project.CmdPath("0001-hello")));
         Assert.Contains("cockpit: ready 0001-hello", string.Join('\n', _project.GitLog()));
         Assert.True(File.Exists(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake")));
+    }
+
+    [Fact]
+    public async Task Ready_flip_with_unwritable_wake_file_still_succeeds_and_logs_to_cockpit_log()
+    {
+        _project.WriteCmd("0001-hello", status: "draft");
+        _project.InitGit();
+        // A directory where the wake file belongs makes the write throw on every OS.
+        Directory.CreateDirectory(Path.Combine(_project.Root, ".magnaflow", "mf-watch.wake"));
+        var log = new FakeCockpitLog();
+
+        using var factory = new CockpitFactory(_configPath,
+            s => s.AddSingleton<ICockpitLog>(log));
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/api/projects/proj/commands/0001-hello/ready", content: null);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("status: ready", File.ReadAllText(_project.CmdPath("0001-hello")));
+        Assert.Contains(log.Messages, m => m.StartsWith("ready 0001-hello: could not write the wake file: ", StringComparison.Ordinal));
     }
 
     [Fact]

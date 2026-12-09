@@ -1,12 +1,13 @@
 ---
 title: "Cockpit: wider pages, no focus tint on the chat composer, wake failure in the cockpit log"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/design.md
   - docs/specs/cockpit/index.md
   - docs/specs/cockpit/chat.md
   - docs/specs/cockpit/command.md
+attempts: 1
 ---
 
 ## Context

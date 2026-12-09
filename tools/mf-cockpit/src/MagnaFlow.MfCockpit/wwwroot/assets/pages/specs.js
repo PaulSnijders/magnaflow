@@ -112,7 +112,7 @@ function View({ result, error }) {
       <li key=${e.name}><a href=${pathUrl(path ? path + "/" + e.name : e.name)}>${(e.isDirectory ? "📁 " : "📄 ") + e.name}</a></li>`)}
     </ul></div>`;
   }
-  if (isMarkdown) return html`<${Markdown} id="specs-view" source=${result.content} opts=${mdOpts}/>`;
+  if (isMarkdown) return html`<${Markdown} class="md-prose" id="specs-view" source=${result.content} opts=${mdOpts}/>`;
   return html`<div id="specs-view"><${PlainFile} path=${path} content=${result.content}/></div>`;
 }
 

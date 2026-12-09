@@ -55,7 +55,7 @@ public static class CommandsEndpoints
         });
 
         app.MapPost("/api/projects/{name}/commands/{id}/ready", async (string name, string id, ProjectRegistry registry, DraftWriter writer,
-            ILoggerFactory loggers) =>
+            ICockpitLog log) =>
         {
             var project = ProjectResolver.Find(registry, name);
             if (project is null)
@@ -74,8 +74,7 @@ public static class CommandsEndpoints
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        loggers.CreateLogger("MagnaFlow.MfCockpit.Ready")
-                            .LogWarning("ready {Id}: could not write the wake file: {Error}", id, ex.Message);
+                        log.Append($"ready {id}: could not write the wake file: {ex.Message}");
                     }
                 }
                 return outcome switch
