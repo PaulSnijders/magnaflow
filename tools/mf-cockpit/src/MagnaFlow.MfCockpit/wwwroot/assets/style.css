@@ -811,3 +811,71 @@ a.btn { display: inline-block; text-decoration: none; }
   .projects-table .cell-status { width: 5.5rem; }
   .projects-table .cell-project { width: 40%; }
 }
+
+/* Changes page (docs/specs/cockpit/changes.md): file rows that open to a unified diff. The diff
+   look is design.md's: monospace, two number gutters, added and removed lines tinted with the done
+   and aborted colours, hunk and header lines muted. */
+.chg-files { margin-top: 1rem; }
+.chg-file { border-top: 1px solid var(--border); }
+.chg-file > summary {
+  cursor: pointer;
+  padding: 0.4rem 0.3rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.chg-file > summary:hover { background: rgba(255, 140, 26, 0.06); }
+.chg-file > summary:focus-visible { background: rgba(255, 140, 26, 0.12); }
+.chg-status { flex: 0 0 5.5rem; font-size: 0.82rem; color: var(--muted); }
+.chg-status.added, .chg-status.untracked { color: var(--status-done); }
+.chg-status.deleted, .chg-status.conflict { color: var(--status-aborted); }
+.chg-status.modified { color: var(--status-questions); }
+.chg-path {
+  flex: 1;
+  min-width: 0;
+  font-family: "SF Mono", Consolas, "Cascadia Code", monospace;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.chg-counts { font-size: 0.85rem; white-space: nowrap; }
+.chg-add { color: var(--status-done); }
+.chg-del { color: var(--status-aborted); }
+.chg-note { padding: 0.4rem 0.3rem; font-size: 0.88rem; }
+.chg-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.6rem 0; }
+.chg-shown { font-weight: 600; }
+#changes-head a.pill, #git-info a.pill { text-decoration: none; }
+#changes-head a.pill:hover, #git-info a.pill:hover { text-decoration: underline; }
+
+/* The scroll is the file block's own, never the page's. .diff-body is as wide as its longest
+   line, so a tint runs the full width of that line too. */
+.diff {
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0.2rem 0 0.7rem;
+  font-family: "SF Mono", Consolas, "Cascadia Code", monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.diff-body { display: inline-block; min-width: 100%; vertical-align: top; }
+.diff-line { display: flex; }
+.diff-num {
+  flex: 0 0 5ch;
+  padding: 0 0.5ch;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+  border-right: 1px solid var(--border);
+}
+.diff-text { flex: 1 0 auto; white-space: pre; padding: 0 1ch; }
+.diff-add { background: rgba(111, 191, 115, 0.16); }
+.diff-del { background: rgba(229, 72, 77, 0.16); }
+.diff-meta, .diff-hunk, .diff-note { color: var(--muted); }
+.diff-hunk { background: rgba(127, 140, 163, 0.1); }
+.diff-cr { color: var(--status-questions); user-select: none; }
+/* The summary is a flex row, which drops the native disclosure triangle; this one stands in. */
+.chg-file > summary { list-style: none; }
+.chg-file > summary::-webkit-details-marker { display: none; }
+.chg-file > summary::before { content: "▸"; color: var(--muted); flex: 0 0 1ch; }
+.chg-file[open] > summary::before { content: "▾"; }

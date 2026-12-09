@@ -12,7 +12,10 @@ public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr, b
 /// </summary>
 public interface IProcessRunner
 {
-    /// <summary>Runs an executable with an argument list (no shell interpretation).</summary>
+    /// <summary>Runs an executable with an argument list (no shell interpretation).
+    /// <paramref name="outputEncoding"/> decodes stdout and stderr; null keeps the console's own
+    /// encoding. git writes paths and file content as bytes, so the calls that show them ask for
+    /// UTF-8 (docs/specs/cockpit/changes.md).</summary>
     Task<ProcessResult> RunExecutableAsync(
         string executable,
         IReadOnlyList<string> arguments,
@@ -20,5 +23,6 @@ public interface IProcessRunner
         Action<string>? onOutputLine = null,
         TimeSpan? timeout = null,
         string? standardInput = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        System.Text.Encoding? outputEncoding = null);
 }

@@ -60,7 +60,8 @@ explain a dirty tree without a visible text change:
 
 An untracked file has no diff in git; the page shows its content as
 added lines. A binary untracked file, or one over 1 MB, shows its size
-instead. A diff over 2000 lines is cut there, with one line saying how
+instead. An empty one, a folder git lists as one entry (a nested
+repository) and a symbolic link say what they are. A diff over 2000 lines is cut there, with one line saying how
 many lines are left out.
 
 git's own error for one file is shown in that file's row and never
@@ -88,7 +89,10 @@ The `path` of a diff request is taken literally, never as a pattern,
 and must stay inside the project. The content of an untracked file is
 served only when git itself lists that path as untracked and not
 ignored. An ignored file (`.env`, `.magnaflow/` logs) is never
-readable through this page, whatever path is asked for. `sha` is
+readable through this page, whatever path is asked for. An untracked
+symbolic link is never followed, because its target may lie outside
+the project. No diff runs an external diff tool or a textconv filter,
+whatever the machine's git config says. `sha` is
 validated as hex and resolved to a commit before it reaches any other
 git command.
 

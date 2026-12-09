@@ -5,7 +5,7 @@
 // input, in-flight buttons) is useState inside the card that owns it, so a refetch never has to
 // carry it. Derived controls (branch select, Pull/Sync, Commit all, Promote, Run) are computed in render.
 import {
-  html, render, useState, useEffect, useRef, SummaryBar, Breadcrumb, StatusPill, ctrlEnter,
+  html, render, useState, useEffect, useRef, SummaryBar, Breadcrumb, StatusPill, ctrlEnter, CommitAllForm,
 } from "../ui.js";
 import * as Cockpit from "../app.js";
 import "../keynav.js";
@@ -500,14 +500,6 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
   const [refreshing, setRefreshing] = useState(false);
   const [pulling, setPulling] = useState(/** @type {"Pull" | "Sync" | null} */ (null));
   const [pullResult, setPullResult] = useState(/** @type {ResultLine | null} */ (null));
-  const [message, setMessage] = useState("");
-  const [committing, setCommitting] = useState(false);
-  const [commitError, setCommitError] = useState("");
-
-  // Every git load refills the message with the server's suggestion, as before.
-  useEffect(() => { if (git && git.available) setMessage(git.defaultCommitMessage || ""); }, [git]);
-  // Commit all re-enables only through the next git load (or on an error), as before.
-  useEffect(() => { setCommitting(false); }, [git]);
 
   const available = !!(git && git.available);
   const dirty = available && !!git?.dirty;
@@ -591,28 +583,7 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
     }
   };
 
-  const commit = async (/** @type {Event} */ e) => {
-    e.preventDefault();
-    setCommitError("");
-    setCommitting(true);
-    try {
-      /** @type {import("../types.js").CommitAllResult} */
-      const r = await Cockpit.api(`${base}/git/commit-all`, JSON_POST({ message }));
-      if (!r.committed) setCommitError("nothing to commit");
-      else if (!r.push) setCommitError("committed (no remote — not pushed)");
-      else if (!r.push.success) setCommitError(`committed, but push failed: ${exitLine(r.push)}`);
-      else setCommitError("committed and pushed");
-      await loadGit();
-    } catch (err) {
-      setCommitError(/** @type {Error} */ (err).message);
-      setCommitting(false);
-    }
-  };
-  const commitKey = ctrlEnter(() => {
-    const form = /** @type {HTMLFormElement | null} */ (document.getElementById("commit-all-form"));
-    if (form) form.requestSubmit();
-  });
-
+  const changesHref = `changes.html?p=${encodeURIComponent(project)}`;
   let info;
   if (gitError) info = gitError;
   else if (!git) info = "Loading…";
@@ -621,10 +592,11 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
     // Ahead/behind are against the upstream as last fetched (↻), so a divergence shows after one.
     info = [
       "branch ", html`<strong>${git.branch || "-"}</strong>`, " ",
-      git.dirty ? html`<span class="pill aborted">dirty</span>` : html`<span class="pill done">clean</span>`,
+      html`<a class=${"pill " + (git.dirty ? "aborted" : "done")} href=${changesHref}
+        title="Open the changes page: the changed files with their diffs">${git.dirty ? "dirty" : "clean"}</a>`,
       git.ahead == null ? null : [" ", html`<span class="muted" title="commits ahead of / behind the upstream, as last fetched">↑${git.ahead} ↓${git.behind}</span>`],
       git.commits && git.commits.length ? html`<ul class="specs-tree">${git.commits.map((c) => html`
-        <li><code>${c.hash.slice(0, 7)}</code> ${c.message} <span class="muted">— ${c.author}, ${Cockpit.formatDate(c.date)}</span></li>`)}</ul>` : null,
+        <li><a href=${`${changesHref}&c=${encodeURIComponent(c.hash)}`} title="Open this commit"><code>${c.hash.slice(0, 7)}</code></a> ${c.message} <span class="muted">— ${c.author}, ${Cockpit.formatDate(c.date)}</span></li>`)}</ul>` : null,
     ];
   }
 
@@ -652,12 +624,8 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
       <div id="git-info" class="muted">${info}</div>
       <${ResultText} id="switch-result" line=${switchResult}/>
       <${ResultText} id="pull-result" line=${pullResult}/>
-      <form id="commit-all-form" class="row" data-nav-row style="margin-top:0.75rem;" onSubmit=${commit}>
-        <input type="text" id="commit-message" placeholder="commit message" required value=${message}
-          onInput=${(/** @type {any} */ e) => setMessage(e.currentTarget.value)} onKeyDown=${commitKey}/>
-        <button type="submit" id="commit-all-btn" disabled=${committing || !dirty} title="Commit everything and push (Ctrl+Enter)">Commit all</button>
-      </form>
-      <span id="commit-error" class="muted">${commitError}</span>
+      <${CommitAllForm} base=${base} source=${git} available=${available} dirty=${dirty}
+        defaultMessage=${git ? git.defaultCommitMessage : null} onCommitted=${loadGit}/>
     </div>`;
 }
 

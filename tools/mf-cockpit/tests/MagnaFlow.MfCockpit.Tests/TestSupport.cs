@@ -214,6 +214,40 @@ public sealed class FakeGitClient : IGitClient
         return Task.FromResult(CommitAllResult);
     }
 
+    // The changes page (docs/specs/cockpit/changes.md).
+    public GitChanges ChangesToReturn = new(true, "main", []);
+    public HashSet<string> UntrackedPaths { get; } = new(StringComparer.Ordinal);
+    public GitFileDiff DiffToReturn = new("", new GitCommandResult(0, "", false));
+    public List<string> DiffCalls { get; } = [];
+    public List<string> ResolveCalls { get; } = [];
+    public Dictionary<string, GitCommitDetail> CommitsBySha { get; } = new(StringComparer.Ordinal);
+
+    public Task<GitChanges> GetChangesAsync(string projectRoot) => Task.FromResult(ChangesToReturn);
+
+    public Task<GitFileDiff> GetWorkingDiffAsync(string projectRoot, string relativePath)
+    {
+        DiffCalls.Add(relativePath);
+        return Task.FromResult(DiffToReturn);
+    }
+
+    public Task<bool> IsUntrackedAsync(string projectRoot, string relativePath) =>
+        Task.FromResult(UntrackedPaths.Contains(relativePath));
+
+    public Task<string?> ResolveCommitAsync(string projectRoot, string sha)
+    {
+        ResolveCalls.Add(sha);
+        return Task.FromResult(CommitsBySha.TryGetValue(sha, out var c) ? c.Hash : null);
+    }
+
+    public Task<GitCommitDetail?> GetCommitAsync(string projectRoot, string hash) =>
+        Task.FromResult(CommitsBySha.Values.FirstOrDefault(c => c.Hash == hash));
+
+    public Task<GitFileDiff> GetCommitDiffAsync(string projectRoot, string hash, string relativePath)
+    {
+        DiffCalls.Add(hash + ":" + relativePath);
+        return Task.FromResult(DiffToReturn);
+    }
+
     public Task<GitCommandResult?> PushAsync(string projectRoot)
     {
         PushCalls.Add(projectRoot);
@@ -372,7 +406,8 @@ public sealed class FakeProcessRunner : IProcessRunner
         Action<string>? onOutputLine = null,
         TimeSpan? timeout = null,
         string? standardInput = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        System.Text.Encoding? outputEncoding = null)
     {
         Calls.Add((executable, arguments, standardInput));
         var result = OnRun?.Invoke(executable, arguments, standardInput, onOutputLine)

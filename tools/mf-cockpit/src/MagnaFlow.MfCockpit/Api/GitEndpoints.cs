@@ -9,7 +9,7 @@ namespace MagnaFlow.MfCockpit.Api;
 /// (ontwerp-v0.1.md "Invariant"): the git commit/push-of-hand-edits action button the v0.1 design
 /// doc anticipated but deferred. Literally `git add -A &amp;&amp; git commit -m "..." &amp;&amp; git push` over
 /// whatever is currently pending; the cockpit never decides what that is.</summary>
-public static class GitEndpoints
+public static partial class GitEndpoints
 {
     public static void MapGitApi(this IEndpointRouteBuilder app)
     {
@@ -42,6 +42,14 @@ public static class GitEndpoints
                 return Results.NotFound();
             if (string.IsNullOrWhiteSpace(request.Message))
                 return Results.BadRequest(new { error = "message is required" });
+            // Asked, not refused (project.md#git): the page answers this 409 with a dialog and
+            // posts again with confirmRunning.
+            if (!request.ConfirmRunning && ProjectResolver.HasRunningCommand(project))
+                return Results.Conflict(new
+                {
+                    error = "a command is currently running — committing now includes whatever the agent has changed so far",
+                    running = true,
+                });
 
             try
             {
@@ -191,5 +199,138 @@ public static class GitEndpoints
             cache.Invalidate(project.Name); // a different branch means a different HEAD and log — never serve the old one
             return Results.Ok(new GitCheckoutResponse(result.Succeeded, result.ExitCode, result.Output, result.TimedOut, branch));
         });
+        // ---- the changes page (docs/specs/cockpit/changes.md). None of these goes through the
+        // TtlCache: the page is not on the SSE path and must show the tree as it is now. ----
+
+        app.MapGet("/api/projects/{name}/git/changes", async (string name, ProjectRegistry registry, IGitClient git) =>
+        {
+            var project = ProjectResolver.Find(registry, name);
+            if (project is null)
+                return Results.NotFound();
+            if (!Directory.Exists(project.Path))
+                return Results.BadRequest(new { error = "project path is missing on disk" });
+
+            var changes = await git.GetChangesAsync(project.Path);
+            if (!changes.Available)
+                return Results.Ok(new GitChangesResponse(false, null, 0, 0, 0, [], null, changes.Error));
+            return Results.Ok(new GitChangesResponse(true, changes.Branch, changes.Files.Count,
+                changes.Files.Sum(f => f.Added ?? 0), changes.Files.Sum(f => f.Deleted ?? 0),
+                changes.Files.Take(MaxFiles).ToList(),
+                GitCommitMessageSuggester.SuggestDefault(changes.Files.Select(f => f.Path).ToList())));
+        });
+
+        app.MapGet("/api/projects/{name}/git/changes/diff", async (string name, string? path, ProjectRegistry registry, IGitClient git) =>
+        {
+            var project = ProjectResolver.Find(registry, name);
+            if (project is null)
+                return Results.NotFound();
+            if (!Directory.Exists(project.Path))
+                return Results.BadRequest(new { error = "project path is missing on disk" });
+            var full = string.IsNullOrEmpty(path) ? null : PathGuard.ResolveInside(project.Path, path);
+            // The root itself ("." or "a/..") is no file: as a pathspec it would diff the whole tree.
+            if (full is null || path is null || full == PathGuard.ResolveInside(project.Path, null))
+                return Results.BadRequest(new { error = "path must be a relative path inside the project" });
+
+            // The security boundary of this page: the disk is read only for a path git itself lists
+            // as untracked and not ignored. Without this gate the endpoint would serve any file
+            // under the project root, .env included. Never read from disk on any other condition.
+            if (await git.IsUntrackedAsync(project.Path, path))
+                return Results.Ok(ReadUntracked(full));
+
+            return Results.Ok(ToDiffResponse(await git.GetWorkingDiffAsync(project.Path, path)));
+        });
+
+        app.MapGet("/api/projects/{name}/git/commits/{sha}", async (string name, string sha, ProjectRegistry registry, IGitClient git) =>
+        {
+            var project = ProjectResolver.Find(registry, name);
+            if (project is null)
+                return Results.NotFound();
+            if (!Directory.Exists(project.Path))
+                return Results.BadRequest(new { error = "project path is missing on disk" });
+
+            var hash = await ResolveAsync(git, project.Path, sha);
+            var commit = hash is null ? null : await git.GetCommitAsync(project.Path, hash);
+            if (commit is null)
+                return Results.NotFound(new { error = NoSuchCommit });
+            return Results.Ok(new GitCommitResponse(commit.Hash, commit.Parents, commit.Author, commit.Date,
+                commit.Subject, commit.Body, commit.Files.Count,
+                commit.Files.Sum(f => f.Added ?? 0), commit.Files.Sum(f => f.Deleted ?? 0),
+                commit.Files.Take(MaxFiles).ToList()));
+        });
+
+        // No disk read on this route, ever: git answers from its object store.
+        app.MapGet("/api/projects/{name}/git/commits/{sha}/diff", async (string name, string sha, string? path, ProjectRegistry registry, IGitClient git) =>
+        {
+            var project = ProjectResolver.Find(registry, name);
+            if (project is null)
+                return Results.NotFound();
+            if (!Directory.Exists(project.Path))
+                return Results.BadRequest(new { error = "project path is missing on disk" });
+
+            var hash = await ResolveAsync(git, project.Path, sha);
+            if (hash is null)
+                return Results.NotFound(new { error = NoSuchCommit });
+            if (string.IsNullOrEmpty(path) || PathGuard.ResolveInside(project.Path, path) is null)
+                return Results.BadRequest(new { error = "path must be a relative path inside the project" });
+
+            return Results.Ok(ToDiffResponse(await git.GetCommitDiffAsync(project.Path, hash, path)));
+        });
+    }
+
+    private const int MaxFiles = 500;
+    private const long MaxUntrackedBytes = 1024 * 1024;
+    private const int BinaryProbeBytes = 8000;
+    private const string NoSuchCommit = "no such commit";
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-fA-F]{7,64}$")]
+    private static partial System.Text.RegularExpressions.Regex HexSha();
+
+    /// <summary>`sha` is validated as hex and resolved to a commit before it reaches any other git
+    /// command, so `HEAD`, a branch name or `--help` never does.</summary>
+    private static async Task<string?> ResolveAsync(IGitClient git, string projectRoot, string sha) =>
+        HexSha().IsMatch(sha) ? await git.ResolveCommitAsync(projectRoot, sha) : null;
+
+    private static GitDiffResponse ToDiffResponse(GitFileDiff diff)
+    {
+        if (!diff.Result.Succeeded)
+        {
+            var r = diff.Result;
+            return new GitDiffResponse([], 0, false,
+                Error: $"git exit {r.ExitCode}{(r.TimedOut ? " (timed out)" : "")} — {(r.Output.Length > 0 ? r.Output : "(no output)")}");
+        }
+        var parsed = GitDiffParser.Parse(diff.Diff);
+        return new GitDiffResponse(parsed.Lines, parsed.Total, parsed.Truncated);
+    }
+
+    /// <summary>An untracked file has no diff in git: its content as added lines. Only called behind
+    /// the ls-files gate. A symbolic link is never followed, since its target may lie outside the
+    /// project.</summary>
+    private static GitDiffResponse ReadUntracked(string fullPath)
+    {
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (info.LinkTarget is not null)
+                return new GitDiffResponse([], 0, false, Note: "symbolic link, not shown");
+            if (!info.Exists)
+                return new GitDiffResponse([], 0, false,
+                    Note: Directory.Exists(fullPath) ? "not a regular file (a folder, such as a nested repository)" : "not a regular file");
+            if (info.Length > MaxUntrackedBytes)
+                return new GitDiffResponse([], 0, false, Note: $"{info.Length} bytes, too large to show");
+
+            var bytes = File.ReadAllBytes(fullPath);
+            if (bytes.AsSpan(0, Math.Min(bytes.Length, BinaryProbeBytes)).Contains((byte)0))
+                return new GitDiffResponse([], 0, false, Note: $"binary file, {bytes.Length} bytes");
+            if (bytes.Length == 0)
+                return new GitDiffResponse([], 0, false, Note: "empty file");
+
+            using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var parsed = GitDiffParser.FromAddedText(reader.ReadToEnd());
+            return new GitDiffResponse(parsed.Lines, parsed.Total, parsed.Truncated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new GitDiffResponse([], 0, false, Error: ex.Message);
+        }
     }
 }

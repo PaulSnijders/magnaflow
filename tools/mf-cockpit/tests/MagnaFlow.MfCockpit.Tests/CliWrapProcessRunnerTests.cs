@@ -25,4 +25,19 @@ public class CliWrapProcessRunnerTests
         Assert.Contains("this-executable-does-not-exist-anywhere.exe", result.StdErr);
         Assert.Single(log.Messages, m => m.Contains("spawn failed"));
     }
+
+    /// <summary>Output that does not end in a newline (every `git ... -z` listing) must complete,
+    /// with its NUL and its non-ASCII text intact (docs/specs/cockpit/changes.md).</summary>
+    [Fact]
+    public async Task Output_without_a_final_newline_completes_and_keeps_nul_and_utf8()
+    {
+        var runner = new CliWrapProcessRunner(new FakeCockpitLog());
+
+        var result = await runner.RunExecutableAsync(
+            "git", ["-c", "mf.probe=café 日本", "config", "-z", "--get", "mf.probe"], Path.GetTempPath(),
+            timeout: TimeSpan.FromSeconds(20), outputEncoding: System.Text.Encoding.UTF8);
+
+        Assert.False(result.TimedOut);
+        Assert.Equal("café 日本\0", result.StdOut);
+    }
 }

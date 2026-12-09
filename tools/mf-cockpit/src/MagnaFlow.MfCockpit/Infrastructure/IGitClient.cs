@@ -29,6 +29,19 @@ public sealed record GitSyncResult(GitCommandResult Pull, IReadOnlyList<string> 
 
 public sealed record GitBranch(string Name, bool RemoteOnly);
 
+/// <summary>The working tree against HEAD (docs/specs/cockpit/changes.md#working-tree): every file
+/// Commit all would commit, sorted by path. Available is false when git cannot list this folder;
+/// Error then carries git's own words.</summary>
+public sealed record GitChanges(bool Available, string? Branch, IReadOnlyList<GitChangedFile> Files, string? Error = null);
+
+/// <summary>One file's raw unified diff plus the git call that produced it. A failed call is shown
+/// in that file's row, never thrown.</summary>
+public sealed record GitFileDiff(string Diff, GitCommandResult Result);
+
+/// <summary>One commit: its head and the files it changed against its first parent.</summary>
+public sealed record GitCommitDetail(string Hash, IReadOnlyList<string> Parents, string Author, string Date,
+    string Subject, string Body, IReadOnlyList<GitChangedFile> Files);
+
 /// <summary>Current is `git rev-parse --abbrev-ref HEAD` ("HEAD" on a detached head, which the
 /// cockpit never creates); Branches is empty when git isn't available, which fails the checkout
 /// whitelist closed.</summary>
@@ -104,6 +117,33 @@ public interface IGitClient
     /// <see cref="ListBranchesAsync"/> and enforces the dirty-tree and running-command guards
     /// before calling.</summary>
     Task<GitCommandResult> SwitchAsync(string projectRoot, string branch);
+
+    /// <summary>The changes page's list: `git status --porcelain=v1 -z --untracked-files=all
+    /// --no-renames` plus `git diff HEAD --numstat -z --no-renames` for the counts. Local, never
+    /// throws for a git-level failure.</summary>
+    Task<GitChanges> GetChangesAsync(string projectRoot);
+
+    /// <summary>`git diff HEAD` for exactly one path, taken literally (`--literal-pathspecs`, after
+    /// `--`), never through an external diff tool. Never throws for a git-level failure.</summary>
+    Task<GitFileDiff> GetWorkingDiffAsync(string projectRoot, string relativePath);
+
+    /// <summary>Whether git itself lists exactly this path as untracked and not ignored (`git
+    /// ls-files --others --exclude-standard`). This is the gate in front of the one disk read of
+    /// the changes page: an ignored file (`.env`) is false. Any failure is false.</summary>
+    Task<bool> IsUntrackedAsync(string projectRoot, string relativePath);
+
+    /// <summary>`git rev-parse --verify --quiet &lt;sha&gt;^{commit}`: the full hash, or null when it
+    /// is no commit here. The caller has validated <paramref name="sha"/> as hex.</summary>
+    Task<string?> ResolveCommitAsync(string projectRoot, string sha);
+
+    /// <summary>A commit's head and file list against its first parent (a root commit: every file
+    /// added). <paramref name="hash"/> comes from <see cref="ResolveCommitAsync"/>. Null when git
+    /// cannot show it.</summary>
+    Task<GitCommitDetail?> GetCommitAsync(string projectRoot, string hash);
+
+    /// <summary>`git show` of one path of one commit, against the first parent. Same rules as
+    /// <see cref="GetWorkingDiffAsync"/>; never reads the working tree.</summary>
+    Task<GitFileDiff> GetCommitDiffAsync(string projectRoot, string hash, string relativePath);
 }
 
 public sealed class GitException(string message) : Exception(message);

@@ -1,11 +1,12 @@
 ---
 title: "Cockpit: a changes page with the dirty files, their diffs and commit details"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/cockpit/changes.md
   - docs/specs/cockpit/project.md
   - docs/specs/concepts/design.md
+attempts: 1
 ---
 
 ## Context

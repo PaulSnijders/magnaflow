@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MagnaFlow.MfCockpit.Infrastructure;
 
 public sealed class GitClient(IProcessRunner processRunner) : IGitClient
@@ -243,6 +245,99 @@ public sealed class GitClient(IProcessRunner processRunner) : IGitClient
         var result = await RunAsync(projectRoot, "switch", branch);
         return Merged(result);
     }
+
+    // ---- the changes page (docs/specs/cockpit/changes.md) ----
+
+    // On every diff-producing call. --no-ext-diff and --no-textconv: a machine with an external
+    // diff tool or a textconv filter configured must not launch it from a page load.
+    // The prefixes are spelled out so a user's diff.mnemonicPrefix or diff.noprefix does not change
+    // the header lines from one machine to the next.
+    private static readonly string[] DiffFlags =
+        ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"];
+    private const string FirstParent = "--diff-merges=first-parent";
+
+    public async Task<GitChanges> GetChangesAsync(string projectRoot)
+    {
+        var status = await RunUtf8Async(projectRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames");
+        if (!status.Succeeded)
+            return new GitChanges(false, null, [], Merged(status).Output);
+
+        var branchResult = await RunUtf8Async(projectRoot, "rev-parse", "--abbrev-ref", "HEAD");
+        var branch = branchResult.Succeeded ? branchResult.StdOut.Trim() : null;
+
+        // Fails in a repo without a first commit; the rows then simply carry no counts.
+        var numstat = await RunUtf8Async(projectRoot, "diff", "HEAD", "--numstat", "-z", "--no-renames");
+        var counts = GitStatusParser.ParseNumstat(numstat.Succeeded ? numstat.StdOut : "");
+        return new GitChanges(true, branch, GitStatusParser.Join(GitStatusParser.ParseStatus(status.StdOut), counts));
+    }
+
+    public async Task<GitFileDiff> GetWorkingDiffAsync(string projectRoot, string relativePath)
+    {
+        var result = await RunUtf8Async(projectRoot,
+            ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "HEAD", .. DiffFlags, "--", relativePath]);
+        return new GitFileDiff(result.Succeeded ? result.StdOut : "", Merged(result with { StdOut = result.Succeeded ? "" : result.StdOut }));
+    }
+
+    public async Task<bool> IsUntrackedAsync(string projectRoot, string relativePath)
+    {
+        try
+        {
+            var result = await RunUtf8Async(projectRoot,
+                "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", relativePath);
+            if (!result.Succeeded)
+                return false;
+            var listed = result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+            return listed.Length == 1 && string.Equals(listed[0], relativePath, StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public async Task<string?> ResolveCommitAsync(string projectRoot, string sha)
+    {
+        var result = await RunUtf8Async(projectRoot, "rev-parse", "--verify", "--quiet", sha + "^{commit}");
+        var hash = result.Succeeded ? result.StdOut.Trim() : "";
+        return hash.Length > 0 ? hash : null;
+    }
+
+    public async Task<GitCommitDetail?> GetCommitAsync(string projectRoot, string hash)
+    {
+        // tformat:, not format: — see GetInfoAsync.
+        var head = await RunUtf8Async(projectRoot, "show", "-s", "--date=iso-strict",
+            $"--pretty=tformat:%H%n%P%n%an%n%ad%n%s%n%b{RecordEnd}", hash);
+        if (!head.Succeeded)
+            return null;
+        var record = head.StdOut.Split(RecordEnd)[0];
+        var parts = record.Split('\n', 6);
+        if (parts.Length < 5)
+            return null;
+
+        var names = await RunUtf8Async(projectRoot, "show", "--format=", "--name-status", "-z", "--no-renames", FirstParent, hash);
+        var numstat = await RunUtf8Async(projectRoot, "show", "--format=", "--numstat", "-z", "--no-renames", FirstParent, hash);
+        var files = GitStatusParser.Join(
+            GitStatusParser.ParseNameStatus(names.Succeeded ? names.StdOut : ""),
+            GitStatusParser.ParseNumstat(numstat.Succeeded ? numstat.StdOut : ""));
+
+        return new GitCommitDetail(
+            parts[0].Trim(),
+            parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            parts[2].Trim(), parts[3].Trim(), parts[4].TrimEnd('\r'),
+            parts.Length > 5 ? parts[5].Trim('\n', '\r') : "",
+            files);
+    }
+
+    public async Task<GitFileDiff> GetCommitDiffAsync(string projectRoot, string hash, string relativePath)
+    {
+        var result = await RunUtf8Async(projectRoot,
+            ["--literal-pathspecs", "-c", "core.quotePath=false", "show", "--format=", .. DiffFlags, FirstParent, hash, "--", relativePath]);
+        return new GitFileDiff(result.Succeeded ? result.StdOut : "", Merged(result with { StdOut = result.Succeeded ? "" : result.StdOut }));
+    }
+
+    // UTF-8, not the console's encoding: these calls carry paths and file content to the page.
+    private Task<ProcessResult> RunUtf8Async(string projectRoot, params string[] args) =>
+        processRunner.RunExecutableAsync("git", ["--no-pager", .. args], projectRoot, timeout: GitTimeout, outputEncoding: Encoding.UTF8);
 
     /// <summary>Parses `git status --porcelain` lines ("XY path" or "XY old -&gt; new" for
     /// renames) into plain relative paths — good enough for a "which spec file changed" default

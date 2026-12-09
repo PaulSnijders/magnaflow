@@ -106,7 +106,7 @@ public class WwwrootReferencesTests
         Assert.Contains("assets/pages/index.js -> ../ui.js", found);
         Assert.Contains("assets/ui.js -> ./app.js", found);
         Assert.Contains("assets/ui.js -> ./md.js", found);
-        foreach (var page in new[] { "index", "project", "specs", "command", "chat", "config", "scratchpad" })
+        foreach (var page in new[] { "index", "project", "specs", "command", "chat", "config", "scratchpad", "changes" })
             Assert.Contains($"assets/pages/{page}.js -> ../app.js", found);
         Assert.True(missing.Count == 0, "unresolved imports: " + string.Join("; ", missing));
     }
@@ -132,7 +132,7 @@ public class WwwrootReferencesTests
     public void The_rendering_file_list_covers_every_page_module()
     {
         var files = RenderingFiles().Cast<object[]>().Select(row => (string)row[0]).ToList();
-        foreach (var page in new[] { "index", "project", "specs", "command", "chat", "config", "scratchpad" })
+        foreach (var page in new[] { "index", "project", "specs", "command", "chat", "config", "scratchpad", "changes" })
         {
             Assert.Contains(page + ".html", files);
             Assert.Contains("assets/pages/" + page + ".js", files);

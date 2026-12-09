@@ -249,6 +249,98 @@ export function ctrlEnter(submit) {
 }
 
 /**
+ * The Commit all form (docs/specs/cockpit/project.md#git), shared by the project page's Git card
+ * and the changes page. It posts without `confirmRunning`; the server answers 409 with
+ * `running: true` while a command runs, and only then the dialog asks. "Commit anyway" posts again
+ * with the flag. `source` is the page's loaded git data: every new load refills the message with
+ * the suggested default and re-enables the button.
+ * @param {{base: string, source: any, available: boolean, dirty: boolean,
+ *   defaultMessage?: string | null, onCommitted: () => Promise<any> | void}} props
+ */
+export function CommitAllForm({ base, source, available, dirty, defaultMessage, onCommitted }) {
+  const [message, setMessage] = useState("");
+  const [committing, setCommitting] = useState(false);
+  const [result, setResult] = useState("");
+  const [asking, setAsking] = useState(false);
+  // Kept after the dialog closes, so its text does not blank out while it goes.
+  const [question, setQuestion] = useState("");
+  const formRef = useRef(/** @type {HTMLFormElement | null} */ (null));
+  // Set while "Commit anyway" is on its way, so the dialog's own close does not re-enable the form.
+  const confirmed = useRef(false);
+
+  useEffect(() => { if (available) setMessage(defaultMessage || ""); }, [source]);
+  useEffect(() => { setCommitting(false); }, [source]);
+
+  const post = async (/** @type {boolean} */ confirmRunning) => {
+    setResult("");
+    setCommitting(true);
+    try {
+      /** @type {import("./types.js").CommitAllResult} */
+      const r = await Cockpit.api(`${base}/git/commit-all`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(confirmRunning ? { message, confirmRunning: true } : { message }),
+      });
+      if (!r.committed) setResult("nothing to commit");
+      else if (!r.push) setResult("committed (no remote — not pushed)");
+      else if (!r.push.success) setResult(`committed, but push failed: exit ${r.push.exitCode}${r.push.timedOut ? " (timed out)" : ""} — ${r.push.output || "(no output)"}`);
+      else setResult("committed and pushed");
+      await onCommitted();
+    } catch (err) {
+      const body = /** @type {any} */ (err).body;
+      if (!confirmRunning && body && body.running === true) {
+        setQuestion(body.error || "a command is currently running");
+        setAsking(true);
+        return;
+      }
+      setResult(/** @type {Error} */ (err).message);
+      setCommitting(false);
+    }
+  };
+
+  const submit = (/** @type {Event} */ e) => {
+    e.preventDefault();
+    post(false);
+  };
+  const commitKey = ctrlEnter(() => { if (formRef.current) formRef.current.requestSubmit(); });
+  // Cancel, Escape and "Commit anyway" all close the dialog; only the first two give the form back.
+  const closeAsk = () => {
+    setAsking(false);
+    if (confirmed.current) { confirmed.current = false; return; }
+    setCommitting(false);
+    // The button was disabled while the dialog was up, so focus may have nowhere to return to.
+    setTimeout(() => {
+      const input = formRef.current ? formRef.current.querySelector("input") : null;
+      const at = document.activeElement;
+      if (input && (!at || at === document.body || at.closest("dialog"))) input.focus();
+    }, 0);
+  };
+  const commitAnyway = () => {
+    confirmed.current = true;
+    setAsking(false);
+    post(true);
+  };
+
+  return html`
+    <form id="commit-all-form" ref=${formRef} class="row" data-nav-row style="margin-top:0.75rem;" onSubmit=${submit}>
+      <input type="text" id="commit-message" placeholder="commit message" required value=${message}
+        onInput=${(/** @type {any} */ e) => setMessage(e.currentTarget.value)} onKeyDown=${commitKey}/>
+      <button type="submit" id="commit-all-btn" disabled=${committing || !dirty} title="Commit everything and push (Ctrl+Enter)">Commit all</button>
+    </form>
+    <span id="commit-error" class="muted">${result}</span>
+    <${Dialog} id="commit-running-dialog" open=${asking} onClose=${closeAsk}>
+      <form onSubmit=${(/** @type {Event} */ e) => e.preventDefault()}>
+        <div class="dialog-header"><h2>Commit while a command runs?</h2></div>
+        <p>${question.charAt(0).toUpperCase() + question.slice(1)}. Commit anyway?</p>
+        <div class="dialog-footer" data-nav-row>
+          <button type="button" id="commit-running-cancel" class="secondary" autofocus onClick=${() => setAsking(false)}>Cancel</button>
+          <button type="button" id="commit-running-confirm" onClick=${commitAnyway}>Commit anyway</button>
+        </div>
+      </form>
+    <//>`;
+}
+
+/**
  * The project-scoped chrome every page under a project shares (specs, command, config,
  * scratchpad): the header breadcrumb `mf-cockpit / <project> / <label>`, the nav hrefs, and the
  * summary bar's data. `chrome` gets `projects` and `summary` from the one /api/overview request;

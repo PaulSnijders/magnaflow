@@ -13,8 +13,10 @@ public sealed class CliWrapProcessRunner(ICockpitLog log) : IProcessRunner
         Action<string>? onOutputLine = null,
         TimeSpan? timeout = null,
         string? standardInput = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Encoding? outputEncoding = null)
     {
+        var encoding = outputEncoding ?? Console.OutputEncoding;
         var stdOut = new StringBuilder();
         var stdErr = new StringBuilder();
         var gate = new object();
@@ -29,12 +31,15 @@ public sealed class CliWrapProcessRunner(ICockpitLog log) : IProcessRunner
             .WithArguments(arguments)
             .WithWorkingDirectory(workingDirectory)
             .WithValidation(CommandResultValidation.None)
-            .WithStandardOutputPipe(PipeTarget.Merge(
-                PipeTarget.ToStringBuilder(stdOut),
-                PipeTarget.ToDelegate(Emit)))
-            .WithStandardErrorPipe(PipeTarget.Merge(
-                PipeTarget.ToStringBuilder(stdErr),
-                PipeTarget.ToDelegate(Emit)));
+            .WithStandardOutputPipe(Target(stdOut))
+            .WithStandardErrorPipe(Target(stdErr));
+
+        // Without a line listener the output goes to the buffer alone. The per-line delegate
+        // target, merged in, never completes on output that does not end in a newline, which is
+        // every `git ... -z` listing (and the `format:` hang noted in GitClient.GetInfoAsync).
+        PipeTarget Target(StringBuilder buffer) => onOutputLine is null
+            ? PipeTarget.ToStringBuilder(buffer, encoding)
+            : PipeTarget.Merge(PipeTarget.ToStringBuilder(buffer, encoding), PipeTarget.ToDelegate(Emit, encoding));
 
         if (standardInput is not null)
             command = command.WithStandardInputPipe(PipeSource.FromString(standardInput));

@@ -338,3 +338,56 @@
  */
 
 export {};
+
+/**
+ * @typedef {object} ChangedFile  One file row of the changes page.
+ * @property {string} path
+ * @property {"modified" | "added" | "deleted" | "untracked" | "conflict"} status
+ * @property {number | null} added
+ * @property {number | null} deleted
+ * @property {boolean} binary
+ */
+
+/**
+ * @typedef {object} GitChanges  GET /api/projects/{name}/git/changes
+ * @property {boolean} available
+ * @property {string | null} branch
+ * @property {number} total  all changed files; `files` holds at most 500
+ * @property {number} added
+ * @property {number} deleted
+ * @property {ChangedFile[]} files
+ * @property {string | null} defaultCommitMessage
+ * @property {string | null} error
+ */
+
+/**
+ * @typedef {object} GitCommitDetail  GET /api/projects/{name}/git/commits/{sha}
+ * @property {string} hash
+ * @property {string[]} parents
+ * @property {string} author
+ * @property {string} date
+ * @property {string} subject
+ * @property {string} body
+ * @property {number} total
+ * @property {number} added
+ * @property {number} deleted
+ * @property {ChangedFile[]} files
+ */
+
+/**
+ * @typedef {object} DiffLine
+ * @property {"meta" | "hunk" | "context" | "add" | "del" | "note"} kind
+ * @property {number | null} old
+ * @property {number | null} new
+ * @property {string} text
+ * @property {boolean} cr
+ */
+
+/**
+ * @typedef {object} FileDiff  GET …/git/changes/diff and …/git/commits/{sha}/diff
+ * @property {DiffLine[]} lines
+ * @property {number} total
+ * @property {boolean} truncated
+ * @property {string | null} note
+ * @property {string | null} error
+ */

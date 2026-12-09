@@ -114,7 +114,23 @@ public sealed record FollowUpResponse(string Id, string Path, bool ResumeSet, st
 
 public sealed record CockpitConfigDto(bool ChatEnabled, string ConfigPath, string RunCommand, string ChatCommand);
 
-public sealed record CommitAllRequest(string Message);
+/// <summary>ConfirmRunning answers the question Commit all asks while a command runs
+/// (docs/specs/cockpit/project.md#git): without it the endpoint answers 409 in that state.</summary>
+public sealed record CommitAllRequest(string Message, bool ConfirmRunning = false);
+
+/// <summary>GET /api/projects/{name}/git/changes. Files is capped; Total, Added and Deleted are
+/// over all changed files.</summary>
+public sealed record GitChangesResponse(bool Available, string? Branch, int Total, int Added, int Deleted,
+    IReadOnlyList<GitChangedFile> Files, string? DefaultCommitMessage, string? Error = null);
+
+/// <summary>One file's diff for the changes page. Note explains a file that is shown without
+/// lines (binary, too large, not a regular file); Error is git's own failure for this one path.</summary>
+public sealed record GitDiffResponse(IReadOnlyList<GitDiffLine> Lines, int Total, bool Truncated,
+    string? Note = null, string? Error = null);
+
+/// <summary>GET /api/projects/{name}/git/commits/{sha}.</summary>
+public sealed record GitCommitResponse(string Hash, IReadOnlyList<string> Parents, string Author, string Date,
+    string Subject, string Body, int Total, int Added, int Deleted, IReadOnlyList<GitChangedFile> Files);
 
 /// <summary>Push is null when nothing was committed or the repo has no remote; otherwise it is the
 /// `git push` that followed the commit, rendered inline (same shape as a pull).</summary>

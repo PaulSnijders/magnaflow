@@ -87,6 +87,9 @@ why: [`docs/decisions/0011-cockpit-watch-toggle.md`](../../docs/decisions/0011-c
   Make ready, follow-up draft ([spec](../../docs/specs/cockpit/command.md)).
 - `chat.html?p=<name>`: the read-only chat; "make this a command" turns
   the last reply into a draft ([spec](../../docs/specs/cockpit/chat.md)).
+- `changes.html?p=<name>`: why the tree is dirty: every changed file
+  with its diff, and Commit all; with `&c=<sha>` one commit, its message
+  and its files ([spec](../../docs/specs/cockpit/changes.md)).
 - `specs.html?p=<name>`: read-only spec tree browser
   ([spec](../../docs/specs/cockpit/specs.md)).
 - `config.html?p=<name>`: the cockpit's resolved setup and log, the

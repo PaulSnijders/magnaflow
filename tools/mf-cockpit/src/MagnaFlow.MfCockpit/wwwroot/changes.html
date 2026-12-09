@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>changes</title>
+<link rel="icon" href="assets/magnaflow-logo.ico">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="cockpit-header">
+  <img class="logo" src="assets/magnaflow-logo.png" alt="">
+  <h1 id="breadcrumb" data-nav-row></h1>
+  <nav data-nav-row>
+    <a href="index.html">Overview</a>
+    <a id="project-link" href="#">Project</a>
+    <a id="specs-link" href="#">Specs</a>
+    <a id="config-link" href="#">Config</a>
+    <a id="chat-link" href="#" style="display:none;">Chat</a>
+    <span id="live" class="badge-live"></span>
+  </nav>
+</header>
+<!-- One mount: the summary bar, the head, the file rows and the recent commits render here from assets/pages/changes.js
+     (docs/specs/cockpit/changes.md). -->
+<div id="app"></div>
+<script type="module" src="assets/pages/changes.js"></script>
+</body>
+</html>
