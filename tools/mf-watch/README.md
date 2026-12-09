@@ -86,6 +86,7 @@ optional; a missing file or field uses the default shown:
 watch:
   git_sync: false            # pull --rebase before scanning, push + pull after every command
   on_conflict: resolve-conflicts  # action (in .magnaflow/actions.yml) run on a rebase conflict; null = off
+  follow_branch: true        # with git_sync: move to the numbered successor of a branch deleted on the remote
   worker:
     command: mf-worker       # executable to spawn per ready command; swap for a stub in tests
     args: []                 # extra argv appended after "run --project <root> <id>"
@@ -112,8 +113,12 @@ location and legacy names:
 `notify_command` fires (on top of the console/log line) when the human is
 next at bat: a run finished (`done`/`aborted`), a run raised `questions`, or
 an error occurred (git pull conflict or failure, once per state; a conflict
-the `on_conflict` action resolved; push failure; worker exited unexpectedly; a
-`running` command left stuck by an earlier crash). `{title}` and `{message}`
+the `on_conflict` action resolved; push failure; the branch was deleted on the
+remote, whether mf-watch switched to its successor or stayed put; worker
+exited unexpectedly; a `running` command left stuck by an earlier crash).
+When mf-watch switches and when it does not:
+[branch follow](../../docs/specs/watch/mf-watch.md#branch-follow).
+`{title}` and `{message}`
 are substituted verbatim. Titles and timing:
 [Notifications](../../docs/specs/watch/mf-watch.md#notifications).
 
