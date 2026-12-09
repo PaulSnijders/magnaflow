@@ -63,6 +63,8 @@ builder.Services.AddSingleton<IWatchControl>(sp => OperatingSystem.IsWindows()
 builder.Services.AddSingleton(sp => new TtlCache<ProjectGitInfoDto>(sp.GetRequiredService<IClock>(), TimeSpan.FromSeconds(3)));
 builder.Services.AddSingleton(sp => new TtlCache<RunStatusDto>(sp.GetRequiredService<IClock>(), TimeSpan.FromSeconds(3)));
 builder.Services.AddSingleton<ChatStore>();
+builder.Services.AddSingleton<ChatActivity>();
+builder.Services.AddSingleton(new ChatTranscripts(ChatTranscripts.DefaultProjectsDirectory()));
 builder.Services.AddSingleton<ScratchpadStore>();
 builder.Services.AddSingleton<ScratchpadFileStore>();
 builder.Services.AddSingleton<DraftWriter>();

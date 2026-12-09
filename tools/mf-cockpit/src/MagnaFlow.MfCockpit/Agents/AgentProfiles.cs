@@ -4,14 +4,17 @@ using System.Text.RegularExpressions;
 namespace MagnaFlow.MfCockpit.Agents;
 
 /// <summary>One validated entry under `agent.profiles` in .magnaflow/config.yml
-/// (docs/specs/concepts/agent-profiles.md). Instructions is repo-relative with forward slashes.</summary>
+/// (docs/specs/concepts/agent-profiles.md). Instructions is repo-relative with forward slashes.
+/// CommittedFiles is `files: committed`: the agent starts in the committed view
+/// (<see cref="CommittedView"/>) and not in the project root.</summary>
 public sealed record AgentProfile(
     string Name,
     bool ReadOnly,
     string? Instructions,
     IReadOnlyList<string> Commands,
     IReadOnlyList<string> Args,
-    int? TimeoutMinutes);
+    int? TimeoutMinutes,
+    bool CommittedFiles = false);
 
 /// <summary>
 /// `agent.profiles`: the rules of the section and the argv a profile becomes. This file is
@@ -35,7 +38,7 @@ public static class AgentProfiles
         "--disallowedTools", "--disallowed-tools", "--append-system-prompt",
     ];
 
-    private static readonly string[] Keys = ["access", "instructions", "commands", "args", "timeout_minutes"];
+    private static readonly string[] Keys = ["access", "instructions", "commands", "args", "timeout_minutes", "files"];
 
     /// <summary>
     /// Validates the raw YAML value of `agent.profiles` (as YamlDotNet gives an untyped node:
@@ -107,8 +110,19 @@ public static class AgentProfiles
                     invalid.Add($"{where}.timeout_minutes must be at least 1");
             }
 
+            var committed = false;
+            if (p.TryGetValue("files", out var rawFiles))
+            {
+                if (rawFiles as string != "committed")
+                    invalid.Add($"{where}.files must be committed (or left out: the project directory)");
+                else if (access == "write")
+                    invalid.Add($"{where}.files is only for access: read (a write profile works in the real tree)");
+                else
+                    committed = true;
+            }
+
             if (invalid.Count == before)
-                result.Add(new AgentProfile(name, readOnly, instructions, commands, args, timeout));
+                result.Add(new AgentProfile(name, readOnly, instructions, commands, args, timeout, committed));
         }
         return result;
     }
@@ -119,6 +133,7 @@ public static class AgentProfiles
     /// <paramref name="agentArgs"/>, its args, the instructions.
     /// <paramref name="chat"/> is the cockpit chat: always the read flags, in plan mode and without
     /// a shell, whatever the profile's access; a write profile's unchecked args are left out.
+    /// `files` is not in here: it changes the directory the agent starts in, never a flag.
     /// </summary>
     public static IReadOnlyList<string> Argv(AgentProfile profile, IReadOnlyList<string> agentArgs, string projectRoot, bool chat)
     {

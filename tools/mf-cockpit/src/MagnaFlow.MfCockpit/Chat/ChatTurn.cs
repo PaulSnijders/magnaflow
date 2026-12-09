@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using MagnaFlow.MfCockpit.Agents;
 using MagnaFlow.MfCockpit.Config;
 using MagnaFlow.MfCockpit.Models;
 
@@ -40,6 +41,25 @@ public static partial class ChatTurn
             return $"'{profile}' is not a valid profile in agent.profiles of .magnaflow/config.yml";
         return found.ReadOnly ? null : $"profile '{profile}' has access: write; the chat only runs a profile with access: read";
     }
+
+    /// <summary>The value of a chat's `sessionFiles` for a session that ran in the committed view.</summary>
+    public const string SessionInCommittedView = "committed";
+
+    /// <summary>Whether the chat's profile (<paramref name="profile"/>, or `chat` when null) holds
+    /// the agent to the committed files (`files: committed`).</summary>
+    public static bool CommittedFiles(string projectRoot, string? profile) =>
+        ProjectConfigReader.ReadAgentProfiles(projectRoot).Profiles
+            .FirstOrDefault(p => p.Name == (profile ?? "chat")) is { CommittedFiles: true };
+
+    /// <summary>The directory the chat's agent starts in: the committed view or the project root.</summary>
+    public static string WorkingDirectory(string projectRoot, bool committedFiles) =>
+        committedFiles ? CommittedView.PathFor(projectRoot) : Path.GetFullPath(projectRoot);
+
+    /// <summary>A stored session that must not be resumed: the chat now runs in the committed view
+    /// and the session ran in the project root. The agent CLI would resume it (it finds sessions
+    /// across the worktrees of one repository), and with it everything it read there.</summary>
+    public static bool SessionIsOutsideView(ChatRecord chat, bool committedFiles) =>
+        committedFiles && chat.SessionId is not null && chat.SessionFiles != SessionInCommittedView;
 
     /// <summary>
     /// The message for a fresh agent session with the caller's history in front of it, or null
@@ -105,6 +125,9 @@ public static partial class ChatTurn
     /// (<see cref="WithHistory"/>): it is what a run without a session gets, so the first message
     /// of a chat the server has no session for and the retry after a failed resume. A run that
     /// resumes gets the plain message.
+    /// With <paramref name="committedFiles"/> a session that ran in the project root
+    /// (<see cref="SessionIsOutsideView"/>) is taken as lost without trying it: the same notice,
+    /// one fresh run.
     /// </summary>
     public static async Task<ChatRunResult> RunWithResumeFallbackAsync(
         IChatRunner runner,
@@ -114,8 +137,16 @@ public static partial class ChatTurn
         Action<string> notice,
         Action<string> onLine,
         CancellationToken cancellationToken,
-        string? freshMessage = null)
+        string? freshMessage = null,
+        bool committedFiles = false)
     {
+        if (SessionIsOutsideView(chat, committedFiles))
+        {
+            var lost = freshMessage is null ? ResumeFailedNotice : ResumeFailedCarriedOverNotice;
+            chat.Messages.Add(ChatMessage.Notice(lost));
+            chat.SessionId = null;
+            notice(lost);
+        }
         var resumeId = chat.SessionId;
         var result = await runner.RunAsync(
             projectRoot, resumeId is null ? freshMessage ?? message : message, resumeId, chat.Profile, onLine, cancellationToken);

@@ -125,6 +125,9 @@ agent:
     gate:
       access: read
       commands: ["magnaboard"]          # optional: shell commands it may run
+    app-chat:                           # a chat inside the app, for its users
+      access: read
+      files: committed                  # optional: only the committed files
 ```
 
 - **`access: read`**: the agent has only Read, Grep and Glob. It cannot
@@ -148,6 +151,20 @@ agent:
   arguments is not (`magnaboard attach ../other/file` runs). Name only
   commands that are safe with any arguments. Commands do not work in
   the chat.
+- **`files: committed`** (read only): the agent does not start in the
+  project directory but in `.magnaflow/committed/`, a view MagnaFlow
+  keeps at the current `HEAD` commit with the tracked files and nothing
+  else. `.env`, ignored settings files, uncommitted work and
+  `.magnaflow/` (other people's chats) are not in it, and the project
+  directory itself is outside what the agent can read. Set it on every
+  profile whose users are not the project's developers. Leave it off
+  the developers' own `chat` profile, which should see uncommitted
+  work. A named command also runs in the view, so it does not find an
+  untracked file it needs. The view needs `.magnaflow/*` in
+  `.gitignore` and at least one commit; when it cannot be prepared the
+  agent does not start. Add the key only after the worker and the
+  cockpit on the machine are updated: an older one reads it as an
+  unknown key and the profile is invalid.
 - **Where a profile is used**: the profile named `chat` replaces the
   machine's `cockpit.chat.args` for this project's cockpit chat. Any
   profile can be given to a prompt action with `profile: <name>` in
@@ -156,8 +173,9 @@ agent:
   file, a flag that is not accepted) makes `config.yml` malformed for
   the worker (exit 2, naming `agent.profiles.<name>.<key>`), and the
   chat refuses to run with an invalid `chat` profile.
-- **Limits**: everything inside the project directory is readable,
-  including `.env` and `.magnaflow/`. The builder has no read boundary.
+- **Limits**: without `files: committed`, everything inside the project
+  directory is readable, including `.env` and `.magnaflow/`. The
+  builder has no read boundary.
   Needs Claude Code 2.1.248 or later.
 
 A minimal instructions file for a `read` profile, here

@@ -396,6 +396,7 @@ public sealed class FakeCockpitLog : ICockpitLog
 public sealed class FakeProcessRunner : IProcessRunner
 {
     public List<(string Executable, IReadOnlyList<string> Arguments, string? StandardInput)> Calls = [];
+    public List<string> WorkingDirectories = [];
     public Func<string, IReadOnlyList<string>, string?, Action<string>?, ProcessResult>? OnRun;
     public Queue<ProcessResult> Results = new();
 
@@ -410,6 +411,7 @@ public sealed class FakeProcessRunner : IProcessRunner
         System.Text.Encoding? outputEncoding = null)
     {
         Calls.Add((executable, arguments, standardInput));
+        WorkingDirectories.Add(workingDirectory);
         var result = OnRun?.Invoke(executable, arguments, standardInput, onOutputLine)
             ?? (Results.Count > 0 ? Results.Dequeue() : new ProcessResult(0, "", "", false));
         return Task.FromResult(result);

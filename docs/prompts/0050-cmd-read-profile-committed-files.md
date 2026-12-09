@@ -1,12 +1,13 @@
 ---
 title: "A read profile can be held to the committed files; chats can be deleted"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/agent-profiles.md
   - docs/specs/cockpit/chat.md
   - docs/specs/worker/action.md
   - docs/decisions/0025-agent-profiles-per-project.md
+attempts: 1
 ---
 
 ## Context

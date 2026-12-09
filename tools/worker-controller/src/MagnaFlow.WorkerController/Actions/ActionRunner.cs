@@ -20,8 +20,13 @@ public sealed class ActionRunner(
     Action<string> output,
     Action<string> error,
     Func<DateTimeOffset>? clock = null,
-    bool? isWindows = null)
+    bool? isWindows = null,
+    Func<string, Task<(string? Path, string? Error)>>? prepareCommittedView = null)
 {
+    /// <summary>The result of a prompt action whose profile says `files: committed` when the
+    /// committed view could not be prepared: no agent ran. The reason is in the action log.</summary>
+    public const string ViewNotPreparedResult = "failed (committed files not prepared)";
+
     public const string RefusedPrefix = "refused: ";
     public const string SkippedPrefix = "skipped: ";
     public static readonly TimeSpan ConditionTimeout = TimeSpan.FromSeconds(30);
@@ -29,6 +34,8 @@ public sealed class ActionRunner(
 
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.Now);
     private readonly bool _isWindows = isWindows ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+    private readonly Func<string, Task<(string? Path, string? Error)>> _prepareCommittedView =
+        prepareCommittedView ?? (root => CommittedView.PrepareAsync(processes, root));
 
     public async Task<int> RunAsync(string name, string trigger)
     {
@@ -55,6 +62,7 @@ public sealed class ActionRunner(
         // 2. What this kind of action needs before it can run at all.
         string? scriptPath = null;
         IAgentRunner? agent = null;
+        var committedFiles = false;
         if (action.Script is not null)
         {
             var resolved = ScriptResolver.Resolve(Path.GetFullPath(Path.Combine(projectRoot, action.Script)), _isWindows);
@@ -92,6 +100,7 @@ public sealed class ActionRunner(
                 var timeout = !action.TimeoutWritten && profile.TimeoutMinutes is { } minutes
                     ? TimeSpan.FromMinutes(minutes)
                     : action.Timeout;
+                committedFiles = profile.CommittedFiles;
                 agentConfig = config.WithAgent(timeout, AgentProfiles.Argv(profile, config.AgentArgs, projectRoot, chat: false));
             }
             agent = agentFactory(agentConfig);
@@ -155,7 +164,7 @@ public sealed class ActionRunner(
             if (scriptPath is not null)
                 result = await RunScriptAsync(action, scriptPath, line => { Append(line); output(line); });
             else
-                result = await RunPromptAsync(action, agent!, Append);
+                result = await RunPromptAsync(action, agent!, committedFiles, Append);
         } // flushed and closed before the tree is looked at
 
         // 6. A tree left dirty would make the worker refuse every next command.
@@ -218,10 +227,23 @@ public sealed class ActionRunner(
         return Outcome(run.ExitCode, run.TimedOut);
     }
 
-    private async Task<string> RunPromptAsync(ActionDefinition action, IAgentRunner agent, Action<string> append)
+    private async Task<string> RunPromptAsync(ActionDefinition action, IAgentRunner agent, bool committedFiles, Action<string> append)
     {
+        // `files: committed`: the agent starts in the committed view, and when that cannot be
+        // prepared it does not start at all. Never the project root instead.
+        var directory = projectRoot;
+        if (committedFiles)
+        {
+            var (view, viewError) = await _prepareCommittedView(projectRoot);
+            if (view is null)
+            {
+                append($"the committed files could not be prepared: {viewError}");
+                return ViewNotPreparedResult;
+            }
+            directory = view;
+        }
         // A fresh session every time: an action is not a command, it has nothing to resume.
-        var run = await agent.RunAsync(action.Prompt!, resumeSessionId: null, projectRoot, append);
+        var run = await agent.RunAsync(action.Prompt!, resumeSessionId: null, directory, append);
         if (!string.IsNullOrEmpty(run.FinalText))
         {
             append(run.FinalText);

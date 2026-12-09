@@ -215,7 +215,7 @@ test:
 
 `agent.profiles` is a mapping of named profiles that say what an agent
 may do: `access` (`read` or `write`), and optionally `instructions`,
-`commands`, `args` and `timeout_minutes`. The keys, what MagnaFlow turns
+`commands`, `args`, `timeout_minutes` and `files`. The keys, what MagnaFlow turns
 them into and what that guarantees are in
 [agent profiles](agent-profiles.md). The worker's own run never uses a
 profile.

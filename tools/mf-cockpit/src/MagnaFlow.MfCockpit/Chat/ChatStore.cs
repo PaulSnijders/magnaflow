@@ -22,6 +22,11 @@ public sealed class ChatRecord
 
     /// <summary>The label of the app that started the chat; null for the cockpit's own.</summary>
     public string? Client { get; set; }
+
+    /// <summary>"committed" when the stored session ran in the committed view (a profile with
+    /// `files: committed`); null when it ran in the project root. A session from the project root
+    /// is never resumed in the view: its transcript holds what it read there.</summary>
+    public string? SessionFiles { get; set; }
 }
 
 /// <summary>`{role: "user", text}`, `{role: "agent", markdown, timedOut, durationMs}` or
@@ -129,6 +134,18 @@ public sealed partial class ChatStore(IClock clock, ICockpitLog log)
                 items.Add(new ChatListItem(chat.Id, chat.Title, chat.Updated, chat.Client));
         }
         return items.OrderByDescending(i => i.Updated).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Removes the chat's file. False when there was none (or the id is malformed).</summary>
+    public bool Delete(string projectRoot, string? chatId)
+    {
+        if (!IsValidId(chatId))
+            return false;
+        var path = PathFor(projectRoot, chatId!);
+        if (!File.Exists(path))
+            return false;
+        File.Delete(path);
+        return true;
     }
 
     /// <summary>Stamps <c>updated</c> and writes atomically: temp file, then rename over the

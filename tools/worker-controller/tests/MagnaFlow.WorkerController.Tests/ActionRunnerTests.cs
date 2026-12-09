@@ -261,6 +261,58 @@ public class ActionRunnerTests : IDisposable
         Assert.Equal(["Judge the item."], _agent.Prompts);
     }
 
+    private const string CommittedConfig = """
+        build:
+          command: b
+        agent:
+          profiles:
+            gate:
+              access: read
+              files: committed
+        """;
+
+    private async Task<int> RunCommittedAsync((string? Path, string? Error) view)
+    {
+        _project.WriteFile(".magnaflow/actions.yml", "actions:\n  ask:\n    prompt: Judge the item.\n    profile: gate\n");
+        _project.WriteFile(".magnaflow/config.yml", CommittedConfig);
+        var runner = new ActionRunner(_git, _processes, _ => _agent, _project.Root, _output.Add, _errors.Add, () => _now, isWindows: false,
+            prepareCommittedView: root => { Assert.Equal(_project.Root, root); return Task.FromResult(view); });
+        return await runner.RunAsync("ask", "manual");
+    }
+
+    [Fact]
+    public async Task A_profile_with_files_committed_starts_the_agent_in_the_view()
+    {
+        var view = Path.Combine(_project.Root, ".magnaflow", "committed");
+
+        var exit = await RunCommittedAsync((view, null));
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.Equal([view], _agent.WorkingDirectories);
+        // The log and last.yml stay in the project root.
+        Assert.True(File.Exists(LogPath("ask")));
+    }
+
+    [Fact]
+    public async Task A_view_that_cannot_be_prepared_fails_the_action_before_the_agent_runs()
+    {
+        var exit = await RunCommittedAsync((null, "git rev-parse HEAD failed: not a git repository"));
+
+        Assert.Equal(ExitCodes.TaskFailed, exit);
+        Assert.Empty(_agent.Prompts);
+        var log = File.ReadAllText(LogPath("ask"));
+        Assert.Contains("the committed files could not be prepared: git rev-parse HEAD failed: not a git repository", log);
+        Assert.Contains("action ask: failed (committed files not prepared)", _output.Last());
+    }
+
+    [Fact]
+    public async Task A_profile_without_files_starts_the_agent_in_the_project_root()
+    {
+        await RunAskAsync("    profile: gate\n");
+
+        Assert.Equal([_project.Root], _agent.WorkingDirectories);
+    }
+
     [Fact]
     public async Task The_actions_own_timeout_wins_over_the_profiles()
     {

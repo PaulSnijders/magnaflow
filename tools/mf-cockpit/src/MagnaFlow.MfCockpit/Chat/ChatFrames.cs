@@ -9,8 +9,10 @@ namespace MagnaFlow.MfCockpit.Chat;
 /// place that reads Claude Code's stream-json for display; chat.html and an app's backend both
 /// get `text` and `step` frames from here. One instance per request: it remembers the last text
 /// it reported, so a `text` frame is only sent when the text changed.
+/// <paramref name="workingDirectory"/> is the directory the agent runs in: a `Reading` step shows
+/// a path inside it relative to it, so a caller's users do not see the machine's own path.
 /// </summary>
-public sealed partial class ChatFrames
+public sealed partial class ChatFrames(string? workingDirectory = null)
 {
     public const int StepArgumentMax = 80;
 
@@ -64,23 +66,40 @@ public sealed partial class ChatFrames
         }
     }
 
-    private static string? Step(JsonElement toolUse)
+    private string? Step(JsonElement toolUse)
     {
         var name = toolUse.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";
         string Input(string key) =>
             toolUse.TryGetProperty("input", out var input) && input.ValueKind == JsonValueKind.Object
             && input.TryGetProperty(key, out var value)
-                ? Cut(value.ValueKind == JsonValueKind.String ? value.GetString()! : value.ToString())
+                ? value.ValueKind == JsonValueKind.String ? value.GetString()! : value.ToString()
                 : "";
         return name switch
         {
-            "Read" => "Reading " + Input("file_path"),
-            "Grep" => "Searching " + Input("pattern"),
-            "Glob" => "Finding " + Input("pattern"),
-            "Bash" => "Running " + Input("command"),
-            "WebFetch" => "Fetching " + Input("url"),
+            "Read" => "Reading " + Cut(Relative(Input("file_path"), workingDirectory)),
+            "Grep" => "Searching " + Cut(Input("pattern")),
+            "Glob" => "Finding " + Cut(Input("pattern")),
+            "Bash" => "Running " + Cut(Input("command")),
+            "WebFetch" => "Fetching " + Cut(Input("url")),
             _ => Cut(name) is { Length: > 0 } other ? other : null,
         };
+    }
+
+    /// <summary><paramref name="path"/> relative to <paramref name="directory"/> with `/` as the
+    /// separator when it lies inside it; otherwise as given. Compared as text (both separators,
+    /// case-insensitive on Windows): the agent reports the path it resolved itself.</summary>
+    public static string Relative(string path, string? directory)
+    {
+        if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(path))
+            return path;
+        static string Slashes(string p) => p.Replace('\\', '/');
+        var root = Slashes(directory).TrimEnd('/') + "/";
+        var full = Slashes(path);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!full.StartsWith(root, comparison) || full.Length == root.Length)
+            return path;
+        var rest = full[root.Length..];
+        return rest.Split('/').Contains("..") ? path : rest;
     }
 
     /// <summary>On one line, at most 80 characters, the last one an ellipsis when cut.</summary>

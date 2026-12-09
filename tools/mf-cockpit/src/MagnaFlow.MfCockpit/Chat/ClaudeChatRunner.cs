@@ -14,9 +14,17 @@ namespace MagnaFlow.MfCockpit.Chat;
 /// there `--permission-mode plan` is the last flag of the argv and a `--permission-mode` in
 /// cockpit.chat.args is dropped: config cannot remove plan mode. A `chat` profile that is written
 /// but invalid starts no agent at all, so a typo never widens the chat.
+/// A profile with `files: committed` starts the agent in the committed view
+/// (<see cref="CommittedView"/>); when that cannot be prepared no agent starts either.
 /// </summary>
-public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig config) : IChatRunner
+public sealed class ClaudeChatRunner(
+    IProcessRunner processRunner,
+    ChatConfig config,
+    Func<string, Task<(string? Path, string? Error)>>? prepareCommittedView = null) : IChatRunner
 {
+    private readonly Func<string, Task<(string? Path, string? Error)>> _prepareCommittedView =
+        prepareCommittedView ?? (root => CommittedView.PrepareAsync(processRunner, root));
+
     public Task<ChatRunResult> RunAsync(
         string projectRoot,
         string message,
@@ -35,6 +43,7 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
     {
         var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
         var timeout = config.Timeout;
+        var directory = projectRoot;
         var read = ProjectConfigReader.ReadAgentProfiles(projectRoot);
         var profile = read.Profiles.FirstOrDefault(p => p.Name == (profileName ?? "chat"));
         if (profileName is not null && profile is not { ReadOnly: true })
@@ -51,6 +60,15 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
             args.AddRange(AgentProfiles.Argv(profile, [], projectRoot, chat: true));
             if (profile.TimeoutMinutes is { } minutes)
                 timeout = TimeSpan.FromMinutes(minutes);
+            if (profile.CommittedFiles)
+            {
+                // Never the project root instead: that is what the profile keeps the agent out of.
+                var (view, viewError) = await _prepareCommittedView(projectRoot);
+                if (view is null)
+                    return new ChatRunResult(2, resumeSessionId, null, false,
+                        $"The chat did not run: the committed files could not be prepared: {viewError}");
+                directory = view;
+            }
         }
         else if (read.ChatWritten)
         {
@@ -76,7 +94,7 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
         }
 
         var result = await processRunner.RunExecutableAsync(
-            config.Command, args, projectRoot, OnLine, timeout, standardInput: message, cancellationToken);
+            config.Command, args, directory, OnLine, timeout, standardInput: message, cancellationToken);
 
         return new ChatRunResult(result.ExitCode, sessionId, finalText, result.TimedOut);
     }

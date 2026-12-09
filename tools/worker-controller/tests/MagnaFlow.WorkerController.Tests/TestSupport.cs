@@ -273,6 +273,7 @@ public sealed class FakeAgentRunner : IAgentRunner
     public Queue<AgentResult> Results = new();
     public List<string?> ResumeIds = [];
     public List<string> Prompts = [];
+    public List<string> WorkingDirectories = [];
     private int _autoSession;
 
     /// <summary>Fires once, the next time the agent is invoked — lets a test simulate the agent
@@ -286,6 +287,7 @@ public sealed class FakeAgentRunner : IAgentRunner
     {
         Prompts.Add(prompt);
         ResumeIds.Add(resumeSessionId);
+        WorkingDirectories.Add(workingDirectory);
         var hook = OnNextRun;
         OnNextRun = null;
         hook?.Invoke();

@@ -60,6 +60,15 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    resume. Stdout first gets `action <name> (<trigger>): started`.
    Output is appended to the action log as it arrives, and a script's
    output is echoed to stdout too. A prompt echoes only its final text.
+   A prompt whose profile has `files: committed` does not run in the
+   project root: the worker first brings the project's
+   [committed view](../concepts/agent-profiles.md#committed-view) to
+   `HEAD` and starts the agent there. When the view cannot be prepared
+   the agent does not start: the log gets one line, `the committed
+   files could not be prepared: <reason>`, and the result is `failed
+   (committed files not prepared)`. The guards of step 3, the tree
+   check of step 6, the action log and `last.yml` stay with the project
+   root.
 6. Check the tree. Dirty means failed. For an action with `tree: none`
    the check is made only when the tree was clean in step 3 and no
    command is `running` now; otherwise the result of step 5 stands.
@@ -73,11 +82,11 @@ Subset of [design](../concepts/design.md#shared-conventions):
 | Code | Meaning |
 |---|---|
 | 0 | ran, result `ok`; or skipped by its condition (`skipped: condition`) |
-| 1 | ran, result `failed` or `timeout`; or a condition error (`skipped: condition error (…)`) |
+| 1 | ran, result `failed` or `timeout`; the committed view could not be prepared (`failed (committed files not prepared)`, no agent ran); or a condition error (`skipped: condition error (…)`) |
 | 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action, unknown `profile`, `tree: none` on a prompt whose profile is not `read` |
 | 3 | refused, nothing ran: a command is `running`, or the tree is dirty (never for `tree: none`) |
 | 4 | git or agent unavailable |
 
 mf-watch relies on these meanings.
 
-Why: decisions/0019-actions-run-by-watch.md, decisions/0026-tree-none-actions-beside-the-worker.md
+Why: decisions/0019-actions-run-by-watch.md, decisions/0026-tree-none-actions-beside-the-worker.md, decisions/0027-committed-view-for-read-profiles.md

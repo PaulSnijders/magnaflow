@@ -68,7 +68,12 @@ nothing about the agent's own output. It may choose a read-only
 label its chats with `client`. The API has no auth of its own: it is
 meant for callers on the same machine, with the cockpit bound to
 localhost. Such a chat has no shell either: what the agent should know
-from outside the repository is text the app puts in the message.
+from outside the repository is text the app puts in the message. An app
+whose users are not the project's developers names a profile with
+[`files: committed`](../concepts/agent-profiles.md#committed-view), so
+its users cannot read the project's untracked files or each other's
+chats. When the app removes a chat from its own store it also calls
+[delete](#history).
 
 ## Read-only by construction
 
@@ -112,6 +117,22 @@ narrow the agent but never remove plan mode:
 The profile is read from disk on every message, so an edit needs no
 cockpit restart.
 
+**The working directory** is the project root, with one exception. When
+the profile the chat runs under (the `chat` profile, or the one an app
+named) has `files: committed`, the agent starts in the project's
+[committed view](../concepts/agent-profiles.md#committed-view),
+`.magnaflow/committed/`, which the cockpit brings to `HEAD` before the
+run. The flags are the same; the project root is then outside what the
+agent can read. Make this a command runs there too, and the cockpit
+still writes the command file into the project root.
+
+When the view cannot be prepared, no agent starts and the cockpit never
+uses the project root in its place. The reply is one `notice` frame,
+"The chat did not run: the committed files could not be prepared: …"
+with the reason, stored in the chat as a notice, and `done` has no
+`finalText`. Make this a command gets the same text as its
+`commandError`.
+
 ## Stream contract
 
 `POST /api/projects/{name}/chat` with `{message, chatId?, title?,
@@ -154,9 +175,9 @@ no agent runs.
   server has no file for starts a new chat under that id.
 - `{type: "notice", text}`: a one-line remark from the cockpit, shown
   muted in the conversation. Used when the stored agent session could
-  not be resumed (see [history](#history)) and when the project's `chat`
-  profile is invalid (see
-  [read-only by construction](#read-only-by-construction)).
+  not be resumed (see [history](#history)), when the project's `chat`
+  profile is invalid and when the committed files could not be prepared
+  (see [read-only by construction](#read-only-by-construction)).
 - `{type: "line", text}`: every raw agent output line, as it arrives.
   Nothing shows it: it is the agent's own format, kept for a caller
   that wants it.
@@ -192,6 +213,13 @@ animated indicator and the elapsed time, ticking every second (`0:42`).
   `Running <command>` (Bash), `Fetching <url>`, otherwise the tool name.
   The argument is put on one line and cut to 80 characters, the last
   one `…`.
+- `Reading` never shows the machine's own path for a file of the
+  project: a `file_path` inside the agent's working directory (the
+  project root, or the committed view) is shown relative to it, with
+  `/` as the separator (`Reading docs/specs/concepts/doel.md`). A path
+  outside the working directory stays as the agent gave it. The `line`
+  frames are the agent's raw output and keep the full path, and so may
+  the agent's own reply text.
 - When done, the total time stays small and muted under the reply
   (`1:37`). A timed-out reply says "timed out after 5:00" (the elapsed
   time), in place of the total.
@@ -212,6 +240,7 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
 | `commands` | ids of commands created from this chat, oldest first |
 | `profile` | the agent profile the first message named; null for the default (the `chat` profile when the project has one) |
 | `client` | the label of the app that started the chat; null for a chat from the cockpit |
+| `sessionFiles` | `committed` when the stored session ran in the committed view; null when it ran in the project root |
 
 - The server writes the file after every reply, also a failed or
   timed-out one (then the agent message has `markdown: null`), in one
@@ -234,7 +263,36 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
   the request carried a `history`, the retry gets it in front of the
   message and the notice says so: "The earlier agent session could not
   be resumed; the conversation was carried over into a fresh session."
-- No delete or rename. A chat file can be removed by hand.
+- **A session from the project root is not resumed in the committed
+  view.** When the chat's profile has `files: committed` and the stored
+  session did not run in the view (`sessionFiles` is not `committed`:
+  the key was added to the profile after the chat began), the server
+  does not try the resume. It goes straight to the path above: the same
+  notice, one fresh run in the view, the caller's `history` in front.
+  The old session holds what the agent read in the project root, and
+  the agent CLI would resume it from the view. Make this a command on
+  such a chat starts no agent and answers the `commandError` of a
+  failed resume.
+- `DELETE /api/projects/{name}/chats/{chatId}` removes a chat. It is
+  for the app that started the chat; the cockpit's own page has no
+  button for it.
+  - It removes the chat's file, and then the agent's own transcript of
+    the stored `sessionId`: the file `<sessionId>.jsonl` (and a folder
+    `<sessionId>` next to it) in any folder under the agent's
+    `projects` directory (`~/.claude/projects`, or under
+    `CLAUDE_CONFIG_DIR` when set). The agent names those folders after
+    the working directory, so a chat's transcript is in the project
+    root's folder or in the committed view's. The transcript is best
+    effort and never fails the call. A stored `sessionId` that is not a
+    UUID is never looked for.
+  - 200 with `{sessionRemoved}`: true when a transcript file was
+    removed, false when none was found or it could not be removed.
+  - 404 when there is no such chat or the id is malformed. 409 while a
+    reply (or a Make this a command) for that chat is running in this
+    cockpit. 403 when the chat is disabled, as for every chat endpoint.
+  - Commands drafted from the chat stay in the lane.
+- No rename, and no delete from the cockpit's own page. A chat file can
+  be removed by hand.
 
 ## Make this a command {#make-this-a-command}
 
@@ -320,4 +378,4 @@ lists, blockquotes, paragraphs and GitHub-style pipe tables.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0007-cockpit-design.md, decisions/0024-chat-drafts-commands-again.md, decisions/0025-agent-profiles-per-project.md
+Why: decisions/0007-cockpit-design.md, decisions/0024-chat-drafts-commands-again.md, decisions/0025-agent-profiles-per-project.md, decisions/0027-committed-view-for-read-profiles.md

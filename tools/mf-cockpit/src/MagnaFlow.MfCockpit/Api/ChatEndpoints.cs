@@ -12,7 +12,8 @@ namespace MagnaFlow.MfCockpit.Api;
 /// The chat API (docs/specs/cockpit/chat.md): POST .../chat spawns the read-only chat agent and
 /// streams every raw output line as SSE; GET .../chats and .../chats/{chatId} read the stored
 /// history; POST .../chat/command resumes the chat's session with the cockpit's fixed command
-/// prompt and writes the reply as a draft command. Every chat is stored by <see cref="ChatStore"/>.
+/// prompt and writes the reply as a draft command; DELETE .../chats/{chatId} removes a chat and
+/// the agent's transcript of it. Every chat is stored by <see cref="ChatStore"/>.
 /// </summary>
 public static class ChatEndpoints
 {
@@ -21,7 +22,7 @@ public static class ChatEndpoints
     public static void MapChatApi(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/projects/{name}/chat", async (string name, ChatRequest request, HttpContext ctx,
-            CockpitConfig config, ProjectRegistry registry, IChatRunner runner, ChatStore store) =>
+            CockpitConfig config, ProjectRegistry registry, IChatRunner runner, ChatStore store, ChatActivity activity) =>
         {
             var project = ProjectResolver.Find(registry, name);
             if (project is null)
@@ -72,9 +73,14 @@ public static class ChatEndpoints
                 chat.Client = client;
             }
 
+            using var running = activity.Enter(project.Path, chatId);
             var stream = await StartStreamAsync(ctx, chatId);
             if (ctx.RequestAborted.IsCancellationRequested)
                 return; // cancelled before the agent started: nothing to save
+
+            // `files: committed` on the chat's profile: the agent runs in the committed view.
+            var committed = ChatTurn.CommittedFiles(project.Path, chat.Profile);
+            var directory = ChatTurn.WorkingDirectory(project.Path, committed);
 
             // Stored as the user sent it: the history is the caller's, and only a run without a
             // session gets it.
@@ -82,9 +88,10 @@ public static class ChatEndpoints
             var result = await ChatTurn.RunWithResumeFallbackAsync(
                 runner, project.Path, request.Message, chat,
                 text => stream.TryWrite(new { type = "notice", text }),
-                stream.LineWriter(),
+                stream.LineWriter(directory),
                 ctx.RequestAborted,
-                ChatTurn.WithHistory(request.History, request.Message));
+                ChatTurn.WithHistory(request.History, request.Message),
+                committed);
             var durationMs = stopwatch.ElapsedMilliseconds;
 
             if (result.ConfigError is not null)
@@ -94,8 +101,7 @@ public static class ChatEndpoints
                 stream.TryWrite(new { type = "notice", text = result.ConfigError });
             }
             chat.Messages.Add(ChatMessage.Agent(result.FinalText, result.TimedOut, durationMs));
-            if (result.SessionId is not null)
-                chat.SessionId = result.SessionId;
+            RememberSession(chat, result, committed);
             store.TrySave(project.Path, chat);
 
             stream.TryWrite(new
@@ -126,8 +132,34 @@ public static class ChatEndpoints
             return chat is null ? Results.NotFound() : Results.Ok(chat);
         });
 
+        app.MapDelete("/api/projects/{name}/chats/{chatId}", (string name, string chatId, CockpitConfig config,
+            ProjectRegistry registry, ChatStore store, ChatActivity activity, ChatTranscripts transcripts, ICockpitLog log) =>
+        {
+            var project = ProjectResolver.Find(registry, name);
+            if (project is null)
+                return Results.NotFound();
+            if (!config.Chat.Enabled)
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            var chat = store.Load(project.Path, chatId);
+            if (chat is null)
+                return Results.NotFound();
+            if (activity.IsRunning(project.Path, chatId))
+                return Results.Conflict(new { error = "a reply for this chat is running" });
+            try
+            {
+                store.Delete(project.Path, chatId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.Append($"chat: cannot delete chat {chatId} in {project.Path}: {ex.Message}");
+                return Results.Problem($"the chat file could not be removed: {ex.Message}");
+            }
+            // The agent's own transcript: best effort, never fails the call.
+            return Results.Ok(new { sessionRemoved = transcripts.TryRemove(chat.SessionId) });
+        });
+
         app.MapPost("/api/projects/{name}/chat/command", async (string name, ChatCommandRequest request, HttpContext ctx,
-            CockpitConfig config, ProjectRegistry registry, IChatRunner runner, ChatStore store, DraftWriter writer) =>
+            CockpitConfig config, ProjectRegistry registry, IChatRunner runner, ChatStore store, DraftWriter writer, ChatActivity activity) =>
         {
             var project = ProjectResolver.Find(registry, name);
             if (project is null)
@@ -155,21 +187,26 @@ public static class ChatEndpoints
             }
 
             var stopwatch = Stopwatch.StartNew();
+            using var running = activity.Enter(project.Path, chatId);
             var stream = await StartStreamAsync(ctx, chatId);
             if (ctx.RequestAborted.IsCancellationRequested)
                 return;
 
+            var committed = ChatTurn.CommittedFiles(project.Path, chat.Profile);
             chat.Messages.Add(ChatMessage.User("Make this a command"));
-            // No fresh-session fallback here: a fresh session knows nothing to write.
-            var result = await runner.RunAsync(
-                project.Path, ChatTurn.CommandPrompt, chat.SessionId, chat.Profile,
-                stream.LineWriter(),
-                ctx.RequestAborted);
+            // No fresh-session fallback here: a fresh session knows nothing to write. A session
+            // from the project root is not resumed in the committed view: no agent starts, and
+            // the reply is the same as for a resume that failed.
+            var result = ChatTurn.SessionIsOutsideView(chat, committed)
+                ? new ChatRunResult(1, null, null, false)
+                : await runner.RunAsync(
+                    project.Path, ChatTurn.CommandPrompt, chat.SessionId, chat.Profile,
+                    stream.LineWriter(ChatTurn.WorkingDirectory(project.Path, committed)),
+                    ctx.RequestAborted);
             var durationMs = stopwatch.ElapsedMilliseconds;
 
             chat.Messages.Add(ChatMessage.Agent(result.FinalText, result.TimedOut, durationMs));
-            if (result.SessionId is not null)
-                chat.SessionId = result.SessionId;
+            RememberSession(chat, result, committed);
 
             string? commandId = null;
             string? commandError = null;
@@ -217,6 +254,17 @@ public static class ChatEndpoints
         });
     }
 
+    /// <summary>Stores the session a run reported, and where it ran: a session of the committed
+    /// view is the only one a later run in the view resumes. A run that started no agent
+    /// (ConfigError) reports the session it was given and changes nothing.</summary>
+    private static void RememberSession(ChatRecord chat, ChatRunResult result, bool committedFiles)
+    {
+        if (result.SessionId is null || result.ConfigError is not null)
+            return;
+        chat.SessionId = result.SessionId;
+        chat.SessionFiles = committedFiles ? ChatTurn.SessionInCommittedView : null;
+    }
+
     private static string OneLine(string text) =>
         string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
@@ -244,9 +292,9 @@ public static class ChatEndpoints
 
         /// <summary>The callback for one run's raw agent lines: the unchanged `line` frame, then
         /// the readable `text` and `step` frames that line gives (see <see cref="ChatFrames"/>).</summary>
-        public Action<string> LineWriter()
+        public Action<string> LineWriter(string? workingDirectory = null)
         {
-            var frames = new ChatFrames();
+            var frames = new ChatFrames(workingDirectory);
             return line =>
             {
                 TryWrite(new { type = "line", text = line });

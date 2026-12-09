@@ -58,12 +58,35 @@ public class AgentProfilesTests : IDisposable
         Assert.Null(config.Profiles[2].TimeoutMinutes);
     }
 
+    [Fact]
+    public void Files_committed_is_parsed_and_absent_is_the_project_directory()
+    {
+        var (config, error) = Load("""
+                chat:
+                  access: read
+                app-chat:
+                  access: read
+                  files: committed
+            """);
+
+        Assert.Null(error);
+        Assert.False(config!.Profiles[0].CommittedFiles);
+        Assert.True(config.Profiles[1].CommittedFiles);
+        // `files` changes the directory the agent starts in, never a flag.
+        Assert.Equal(
+            AgentProfiles.Argv(config.Profiles[0], config.AgentArgs, _project.Root, chat: false),
+            AgentProfiles.Argv(config.Profiles[1], config.AgentArgs, _project.Root, chat: false));
+    }
+
     [Theory]
     [InlineData("    Bad_Name:\n      access: read\n", "agent.profiles.Bad_Name: the name must match")]
     [InlineData("    chat: read\n", "agent.profiles.chat must be a mapping")]
     [InlineData("    chat:\n      commands: []\n", "agent.profiles.chat.access must be read or write")]
     [InlineData("    chat:\n      access: admin\n", "agent.profiles.chat.access must be read or write")]
     [InlineData("    chat:\n      access: read\n      acess: write\n", "agent.profiles.chat has unknown key(s) acess")]
+    [InlineData("    chat:\n      access: read\n      files: tracked\n", "agent.profiles.chat.files must be committed")]
+    [InlineData("    chat:\n      access: read\n      files: [committed]\n", "agent.profiles.chat.files must be committed")]
+    [InlineData("    chat:\n      access: write\n      files: committed\n", "agent.profiles.chat.files is only for access: read")]
     [InlineData("    chat:\n      access: read\n      instructions: docs/missing.md\n", "agent.profiles.chat.instructions 'docs/missing.md' does not exist")]
     [InlineData("    chat:\n      access: read\n      instructions: /etc/passwd\n", "agent.profiles.chat.instructions '/etc/passwd' is absolute")]
     [InlineData("    chat:\n      access: read\n      instructions: ../other/x.md\n", "agent.profiles.chat.instructions '../other/x.md' contains '..'")]
