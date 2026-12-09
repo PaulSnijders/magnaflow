@@ -9,7 +9,9 @@ true). Otherwise every chat endpoint answers 403. Appearance follows
 ## Layout
 
 A menu on the left lists this project's chats, newest first: title and
-relative time ("3 h ago"). A **New chat** button sits on top of it and
+relative time ("3 h ago"). A chat an app started (see
+[for apps](#for-apps)) shows the app's `client` label, small and muted,
+after its title. A **New chat** button sits on top of it and
 the open chat is highlighted. On a narrow screen the menu folds away
 behind a button above the conversation. The conversation and its input
 fill the rest.
@@ -56,6 +58,18 @@ item and sticks to the bottom of the window:
 This is how an app built with MagnaFlow links its own "I want…" button
 to the cockpit chat for its project.
 
+## For apps {#for-apps}
+
+An app's backend on the same machine may also call the chat API itself
+([stream contract](#stream-contract)) and show the conversation in its
+own page. It then reads the `text` and `step` frames and needs to know
+nothing about the agent's own output. It may choose a read-only
+`profile`, hand over its own copy of the conversation as `history` and
+label its chats with `client`. The API has no auth of its own: it is
+meant for callers on the same machine, with the cockpit bound to
+localhost. Such a chat has no shell either: what the agent should know
+from outside the repository is text the app puts in the message.
+
 ## Read-only by construction
 
 Each message spawns `chat.command` (default `claude`) in the project
@@ -100,11 +114,40 @@ cockpit restart.
 
 ## Stream contract
 
-`POST /api/projects/{name}/chat` with `{message, chatId?, title?}` (an
-empty message is a 400; a `chatId` that is not 1–64 of `[a-z0-9]` is a
-400) answers with an SSE stream of `data:` frames. `title` is the text
-the user typed, sent when the page prepended a context line; a new chat
-takes its title from `title`, else from `message`.
+`POST /api/projects/{name}/chat` with `{message, chatId?, title?,
+profile?, history?, client?}` (an empty message is a 400; a `chatId`
+that is not 1–64 of `[a-z0-9]` is a 400) answers with an SSE stream of
+`data:` frames. `title` is the text the user typed, sent when the page
+prepended a context line; a new chat takes its title from `title`, else
+from `message`. The last three fields are for an [app](#for-apps); the
+page sends none of them, and a request without them behaves as before.
+A refusal of one of them is a 400 with `{error}` naming the reason, and
+no agent runs.
+
+- `profile: <name>`: the [agent profile](../concepts/agent-profiles.md)
+  the chat runs under, in place of `chat`. It must be a valid profile of
+  the project with `access: read`; a `write` profile is refused. It runs
+  as the `chat` profile does: the read flags in plan mode, without a
+  shell. The first message of a chat fixes it (stored as `profile`):
+  later messages use the stored one, and one that names another profile
+  is a 400, also when the chat was started without a profile. A stored
+  profile that is no longer a valid read profile starts no agent; the
+  reply is the "The chat did not run: …" notice.
+- `history: [{role: "user"|"agent", text}]`: the caller's copy of the
+  conversation so far. It is used only when the run starts a **fresh**
+  agent session: a chat the server has no session for, or the retry
+  after a [failed resume](#history). The agent then gets, on stdin:
+  `Earlier in this conversation:`, each entry as `> User:` or
+  `> Agent:` followed by its text with every line quoted (`> `), then
+  `The new message:` and the message. A run that resumes ignores it.
+  The text is untrusted and never interpreted; the quoting keeps it
+  from passing for the cockpit's own headings. Entries with another
+  role or without text are left out. Whole entries are dropped from the
+  oldest end until the rest is at most 60 000 characters; if the newest
+  alone is longer, its beginning is cut. Never refused.
+- `client: <label>`: 1–40 characters of `[a-z0-9-]`, else a 400. Stored
+  on the first message of a chat (`client`); on a later message it is
+  ignored.
 
 - `{type: "start", chatId}`: first, always. A new `chatId` (32 hex
   characters) is minted when none was sent. A well-formed `chatId` the
@@ -114,12 +157,20 @@ takes its title from `title`, else from `message`.
   not be resumed (see [history](#history)) and when the project's `chat`
   profile is invalid (see
   [read-only by construction](#read-only-by-construction)).
-- `{type: "line", text}`: every raw agent output line, as it arrives. The
-  page never shows the raw JSON. From these it previews the assistant's
-  text and the agent's current step (see [working state](#working-state)).
-  The preview grows in place, and the page follows it only while you
-  are scrolled to the bottom of the page. Scroll up to reread and it
-  stays where you are; sending a message always scrolls down.
+- `{type: "line", text}`: every raw agent output line, as it arrives.
+  Nothing shows it: it is the agent's own format, kept for a caller
+  that wants it.
+- `{type: "text", text}`: the reply text so far, sent right after the
+  `line` it was read from, whenever it changed. It is the whole text of
+  the assistant message the agent is on (its text blocks joined by a
+  line break), not a delta: a caller replaces what it shows. The page
+  previews it as plain text. The preview grows in place, and the page
+  follows it only while you are scrolled to the bottom of the page.
+  Scroll up to reread and it stays where you are; sending a message
+  always scrolls down.
+- `{type: "step", text}`: one short line for a tool call, sent after
+  the `line` (and its `text`) it was read from. The wording is in
+  [working state](#working-state).
 - `{type: "done", chatId, sessionId, finalText, timedOut, exitCode,
   durationMs}`: last. `finalText` is the `result` field of the stream's
   terminal `result` event, the same value the worker harvests. It
@@ -132,12 +183,15 @@ takes its title from `title`, else from `message`.
 From send until `done` the agent bubble shows a clear working state: an
 animated indicator and the elapsed time, ticking every second (`0:42`).
 
-- When a `line` frame carries a tool call (an `assistant` event with a
-  `tool_use` block), one short muted line under it says what the agent
-  is doing, replaced by each next call: `Reading <file_path>`,
+- Each `step` frame is one short muted line under it that says what the
+  agent is doing, replaced by the next one. The server words it from the
+  agent's tool call (an `assistant` event with a `tool_use` block; the
+  last one when a line has several), so the page and an app show the
+  same: `Reading <file_path>`,
   `Searching <pattern>` (Grep), `Finding <pattern>` (Glob),
   `Running <command>` (Bash), `Fetching <url>`, otherwise the tool name.
-  The argument is cut to about 80 characters.
+  The argument is put on one line and cut to 80 characters, the last
+  one `…`.
 - When done, the total time stays small and muted under the reply
   (`1:37`). A timed-out reply says "timed out after 5:00" (the elapsed
   time), in place of the total.
@@ -156,6 +210,8 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
 | `created`, `updated` | ISO 8601 UTC |
 | `messages` | in order: `{role: "user", text}` and `{role: "agent", markdown, timedOut, durationMs}`; a cockpit notice is `{role: "notice", text}` |
 | `commands` | ids of commands created from this chat, oldest first |
+| `profile` | the agent profile the first message named; null for the default (the `chat` profile when the project has one) |
+| `client` | the label of the app that started the chat; null for a chat from the cockpit |
 
 - The server writes the file after every reply, also a failed or
   timed-out one (then the agent message has `markdown: null`), in one
@@ -163,9 +219,9 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
   write wins.
 - The file is the only continuity: the chat survives a page reload and
   a cockpit restart. The message sent is stored as sent, context line
-  included.
+  included, and without the caller's `history`.
 - `GET /api/projects/{name}/chats` lists the chats, newest `updated`
-  first: `[{id, title, updated}]`. A file that does not parse is
+  first: `[{id, title, updated, client}]`. A file that does not parse is
   skipped, never fatal.
 - `GET /api/projects/{name}/chats/{chatId}` returns one chat in full;
   404 when there is no such file or the id is malformed.
@@ -174,7 +230,10 @@ project (`.magnaflow/` is gitignored; the chat is never committed):
   the server sends a `notice` frame ("The earlier agent session could
   not be resumed; continuing in a fresh session.") and runs the same
   message once more without `--resume`, in the same request and the
-  same chat. The fresh session does not see the earlier messages.
+  same chat. The fresh session does not see the earlier messages. When
+  the request carried a `history`, the retry gets it in front of the
+  message and the notice says so: "The earlier agent session could not
+  be resumed; the conversation was carried over into a fresh session."
 - No delete or rename. A chat file can be removed by hand.
 
 ## Make this a command {#make-this-a-command}
@@ -185,7 +244,8 @@ lane:
 
 1. `POST /api/projects/{name}/chat/command` with `{chatId}` answers with
    the same SSE frames as a message, so the working state shows. A chat
-   with no stored file or no stored `sessionId` is a 409.
+   with no stored file or no stored `sessionId` is a 409. It runs under
+   the chat's stored `profile`, like its messages.
 2. The server resumes the chat's agent session with a fixed prompt,
    owned by the cockpit: write a command for the work discussed in this
    conversation, for a worker that will not see the chat; follow the

@@ -16,6 +16,12 @@ public sealed class ChatRecord
     public DateTimeOffset Updated { get; set; }
     public List<ChatMessage> Messages { get; set; } = [];
     public List<string> Commands { get; set; } = [];
+
+    /// <summary>The agent profile a caller chose on the first message; null is the default.</summary>
+    public string? Profile { get; set; }
+
+    /// <summary>The label of the app that started the chat; null for the cockpit's own.</summary>
+    public string? Client { get; set; }
 }
 
 /// <summary>`{role: "user", text}`, `{role: "agent", markdown, timedOut, durationMs}` or
@@ -43,7 +49,7 @@ public sealed class ChatMessage
 }
 
 /// <summary>A sanitized entry of GET /api/projects/{name}/chats.</summary>
-public sealed record ChatListItem(string Id, string Title, DateTimeOffset Updated);
+public sealed record ChatListItem(string Id, string Title, DateTimeOffset Updated, string? Client = null);
 
 /// <summary>
 /// The chat history (docs/specs/cockpit/chat.md#history): one machine-local JSON file per chat
@@ -120,7 +126,7 @@ public sealed partial class ChatStore(IClock clock, ICockpitLog log)
                 continue;
             var chat = Load(projectRoot, id);
             if (chat is not null)
-                items.Add(new ChatListItem(chat.Id, chat.Title, chat.Updated));
+                items.Add(new ChatListItem(chat.Id, chat.Title, chat.Updated, chat.Client));
         }
         return items.OrderByDescending(i => i.Updated).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
     }

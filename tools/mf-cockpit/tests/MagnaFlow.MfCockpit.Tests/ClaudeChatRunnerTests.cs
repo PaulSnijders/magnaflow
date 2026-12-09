@@ -142,4 +142,50 @@ public class ClaudeChatRunnerTests : IDisposable
         Assert.Empty(_processes.Calls);
         Assert.Contains("agent.profiles must be a mapping", result.ConfigError);
     }
+
+    private const string TwoProfiles = """
+        agent:
+          profiles:
+            chat:
+              access: read
+              args: ["--model", "sonnet"]
+            helper:
+              access: read
+              commands: ["magnaboard"]
+              timeout_minutes: 2
+            fixer:
+              access: write
+        """;
+
+    private Task<ChatRunResult> RunAsAsync(string profile) =>
+        ((IChatRunner)new ClaudeChatRunner(_processes, new ChatConfig { Args = ["--model", "machine"] }))
+            .RunAsync(_project.Root, "hi", null, profile, _ => { });
+
+    [Fact]
+    public async Task A_named_profile_runs_under_its_own_read_flags_in_plan_mode_without_a_shell()
+    {
+        _project.WriteFile(".magnaflow/config.yml", TwoProfiles);
+
+        await RunAsAsync("helper");
+
+        var arguments = _processes.Calls.Single().Arguments;
+        Assert.DoesNotContain("sonnet", arguments);
+        Assert.DoesNotContain("machine", arguments);
+        Assert.Equal(["--restricted", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--permission-prompts", "none"],
+            arguments.Skip(arguments.Count - 8));
+    }
+
+    [Theory]
+    [InlineData("fixer", "profile 'fixer' has access: write")]
+    [InlineData("gone", "'gone' is not a valid profile")]
+    public async Task A_named_profile_that_is_not_a_read_profile_starts_no_agent(string profile, string reason)
+    {
+        _project.WriteFile(".magnaflow/config.yml", TwoProfiles);
+
+        var result = await RunAsAsync(profile);
+
+        Assert.Empty(_processes.Calls);
+        Assert.StartsWith("The chat did not run: ", result.ConfigError);
+        Assert.Contains(reason, result.ConfigError);
+    }
 }

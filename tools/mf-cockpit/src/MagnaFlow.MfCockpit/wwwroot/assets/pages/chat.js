@@ -100,37 +100,6 @@ function ago(/** @type {string} */ iso) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-// Every raw stream-json line (system/tool-call/assistant/result events) reaches the client as
-// its own "line" frame; only the assistant's own text is worth a live preview while streaming.
-function extractAssistantPreview(/** @type {any} */ obj) {
-  if (obj && obj.type === "assistant" && Array.isArray(obj.message?.content)) {
-    const text = obj.message.content.filter((/** @type {any} */ c) => c.type === "text").map((/** @type {any} */ c) => c.text).join("\n");
-    return text || null;
-  }
-  return null;
-}
-
-const cut = (/** @type {unknown} */ s) => {
-  const t = String(s ?? "").replace(/\s+/g, " ").trim();
-  return t.length > 80 ? t.slice(0, 79) + "…" : t;
-};
-
-/** The agent's current step from a tool_use block (chat.md#working-state), or null. */
-function extractToolStep(/** @type {any} */ obj) {
-  if (!obj || obj.type !== "assistant" || !Array.isArray(obj.message?.content)) return null;
-  const uses = obj.message.content.filter((/** @type {any} */ c) => c.type === "tool_use");
-  if (!uses.length) return null;
-  const { name, input = {} } = uses[uses.length - 1];
-  switch (name) {
-    case "Read": return "Reading " + cut(input.file_path);
-    case "Grep": return "Searching " + cut(input.pattern);
-    case "Glob": return "Finding " + cut(input.pattern);
-    case "Bash": return "Running " + cut(input.command);
-    case "WebFetch": return "Fetching " + cut(input.url);
-    default: return cut(name) || null;
-  }
-}
-
 async function checkBusy() {
   try {
     /** @type {ProjectSummary} */
@@ -225,14 +194,13 @@ async function stream(url, body, agent) {
           // Goes before the reply it concerns: the fresh run's reply is the bubble already shown.
           state.messages.splice(state.messages.indexOf(agent), 0, { role: "notice", text: payload.text || "" });
           rerender();
-        } else if (payload.type === "line") {
-          let obj = null;
-          try { obj = JSON.parse(payload.text || ""); } catch { /* not a JSON line; nothing to preview */ }
-          const preview = extractAssistantPreview(obj);
-          const step = extractToolStep(obj);
-          if (preview) agent.text = preview; // still streaming — plain text, replaced by rendered markdown once "done" arrives
-          if (step) agent.tool = step;
-          if (preview || step) rerender();
+        } else if (payload.type === "text") {
+          // The reply so far, read from the agent's output by the server (chat.md#stream-contract):
+          // plain text while streaming, replaced by rendered markdown once "done" arrives.
+          if (payload.text) { agent.text = payload.text; rerender(); }
+        } else if (payload.type === "step") {
+          // The agent's current step, worded by the server (chat.md#working-state).
+          if (payload.text) { agent.tool = payload.text; rerender(); }
         } else if (payload.type === "done") {
           doneFrame = payload;
           if (payload.finalText) {
@@ -386,7 +354,7 @@ function ChatMenu({ s }) {
         ${s.chats.map((/** @type {ChatListItem} */ c) => html`
           <li class=${c.id === chatId ? "current" : ""}>
             <a href=${chatHref(c.id)} aria-current=${c.id === chatId ? "page" : null}>
-              <span class="chat-list-title">${c.title || "(untitled)"}</span>
+              <span class="chat-list-title">${c.title || "(untitled)"}${c.client ? html` <span class="chat-list-client muted">${c.client}</span>` : null}</span>
               <span class="chat-list-time muted">${ago(c.updated)}</span>
             </a>
           </li>`)}

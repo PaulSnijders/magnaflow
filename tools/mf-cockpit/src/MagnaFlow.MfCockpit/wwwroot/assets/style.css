@@ -499,6 +499,7 @@ h3 { display: flex; align-items: center; gap: 0.3em; font-size: 0.95rem; }
 .chat-list li.current a { background: var(--panel); border-left: 3px solid var(--lava); }
 .chat-list-title { overflow-wrap: anywhere; }
 .chat-list-time { font-size: 0.78rem; }
+.chat-list-client { font-size: 0.78rem; }
 .chat-main { min-width: 0; }
 @media (max-width: 640px) {
   .chat-layout { grid-template-columns: minmax(0, 1fr); }

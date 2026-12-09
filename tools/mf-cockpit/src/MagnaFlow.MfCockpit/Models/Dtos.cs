@@ -98,7 +98,13 @@ public sealed record CreateDraftRequest(string Title, string? Body, string? Grou
 
 public sealed record CreateDraftResponse(string Id, string Path);
 
-public sealed record ChatRequest(string Message, string? ChatId, string? Title);
+/// <summary>POST /api/projects/{name}/chat (docs/specs/cockpit/chat.md "Stream contract"). Profile,
+/// History and Client are for an app's backend that calls the API itself; chat.html sends none.</summary>
+public sealed record ChatRequest(string Message, string? ChatId, string? Title,
+    string? Profile = null, List<ChatHistoryEntry>? History = null, string? Client = null);
+
+/// <summary>One earlier message the caller hands over: role `user` or `agent`.</summary>
+public sealed record ChatHistoryEntry(string? Role, string? Text);
 
 public sealed record ChatCommandRequest(string? ChatId);
 

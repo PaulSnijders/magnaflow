@@ -1,4 +1,7 @@
+using System.Text;
 using System.Text.RegularExpressions;
+using MagnaFlow.MfCockpit.Config;
+using MagnaFlow.MfCockpit.Models;
 
 namespace MagnaFlow.MfCockpit.Chat;
 
@@ -10,6 +13,76 @@ public static partial class ChatTurn
 {
     public const string ResumeFailedNotice =
         "The earlier agent session could not be resumed; continuing in a fresh session.";
+
+    /// <summary>The same, when the caller's history was put in front of the message.</summary>
+    public const string ResumeFailedCarriedOverNotice =
+        "The earlier agent session could not be resumed; the conversation was carried over into a fresh session.";
+
+    /// <summary>The fixed heading the caller's history goes under. Owned by the cockpit.</summary>
+    public const string HistoryHeading = "Earlier in this conversation:";
+
+    public const string HistoryMessageHeading = "The new message:";
+
+    /// <summary>The history is cut from the oldest end to this many characters in total.</summary>
+    public const int HistoryMax = 60_000;
+
+    [GeneratedRegex("^[a-z0-9-]{1,40}$")]
+    private static partial Regex ClientPattern();
+
+    public static bool IsValidClient(string client) => ClientPattern().IsMatch(client);
+
+    /// <summary>Why <paramref name="profile"/> cannot run a chat, or null when it can: it must be a
+    /// valid profile of the project with access: read. A caller never gets a write profile.</summary>
+    public static string? ProfileProblem(string projectRoot, string profile)
+    {
+        var found = ProjectConfigReader.ReadAgentProfiles(projectRoot).Profiles.FirstOrDefault(p => p.Name == profile);
+        if (found is null)
+            return $"'{profile}' is not a valid profile in agent.profiles of .magnaflow/config.yml";
+        return found.ReadOnly ? null : $"profile '{profile}' has access: write; the chat only runs a profile with access: read";
+    }
+
+    /// <summary>
+    /// The message for a fresh agent session with the caller's history in front of it, or null
+    /// when there is nothing to carry over. The history is untrusted text: every line is quoted
+    /// (`> `), so nothing in it can pass for the cockpit's headings or for the message. Entries
+    /// with another role than user/agent or without text are left out. Whole entries are dropped
+    /// from the oldest end until the rest fits <see cref="HistoryMax"/>; when the newest alone is
+    /// longer, its beginning is cut.
+    /// </summary>
+    public static string? WithHistory(IReadOnlyList<ChatHistoryEntry>? history, string message)
+    {
+        var kept = new List<(string Role, string Text)>();
+        var total = 0;
+        foreach (var entry in (history ?? []).Reverse())
+        {
+            if (entry?.Role is not ("user" or "agent") || string.IsNullOrWhiteSpace(entry.Text))
+                continue;
+            var text = entry.Text;
+            if (total + text.Length > HistoryMax)
+            {
+                if (kept.Count == 0)
+                    kept.Add((entry.Role, text[^HistoryMax..]));
+                break;
+            }
+            total += text.Length;
+            kept.Add((entry.Role, text));
+        }
+        if (kept.Count == 0)
+            return null;
+        kept.Reverse();
+
+        var sb = new StringBuilder();
+        sb.Append(HistoryHeading).Append("\n\n");
+        foreach (var (role, text) in kept)
+        {
+            sb.Append("> ").Append(role == "user" ? "User:" : "Agent:").Append('\n');
+            foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+                sb.Append("> ").Append(line).Append('\n');
+            sb.Append('\n');
+        }
+        sb.Append(HistoryMessageHeading).Append("\n\n").Append(message);
+        return sb.ToString();
+    }
 
     public const string ResumeFailedCommandError = "the agent session could not be resumed";
 
@@ -28,6 +101,10 @@ public static partial class ChatTurn
     /// Runs one message. When it resumed a stored session and that run ended without a result,
     /// not timed out and not cancelled, the session is taken as lost: a notice is sent and stored,
     /// the stored sessionId is cleared and the same message runs once more without resume.
+    /// <paramref name="freshMessage"/> is the message with the caller's history in front
+    /// (<see cref="WithHistory"/>): it is what a run without a session gets, so the first message
+    /// of a chat the server has no session for and the retry after a failed resume. A run that
+    /// resumes gets the plain message.
     /// </summary>
     public static async Task<ChatRunResult> RunWithResumeFallbackAsync(
         IChatRunner runner,
@@ -36,19 +113,22 @@ public static partial class ChatTurn
         ChatRecord chat,
         Action<string> notice,
         Action<string> onLine,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? freshMessage = null)
     {
         var resumeId = chat.SessionId;
-        var result = await runner.RunAsync(projectRoot, message, resumeId, onLine, cancellationToken);
+        var result = await runner.RunAsync(
+            projectRoot, resumeId is null ? freshMessage ?? message : message, resumeId, chat.Profile, onLine, cancellationToken);
 
         if (resumeId is null || result.FinalText is not null || result.TimedOut || result.ConfigError is not null
             || cancellationToken.IsCancellationRequested)
             return result;
 
-        chat.Messages.Add(ChatMessage.Notice(ResumeFailedNotice));
+        var text = freshMessage is null ? ResumeFailedNotice : ResumeFailedCarriedOverNotice;
+        chat.Messages.Add(ChatMessage.Notice(text));
         chat.SessionId = null;
-        notice(ResumeFailedNotice);
-        return await runner.RunAsync(projectRoot, message, null, onLine, cancellationToken);
+        notice(text);
+        return await runner.RunAsync(projectRoot, freshMessage ?? message, null, chat.Profile, onLine, cancellationToken);
     }
 
     public sealed record CommandParse(string? Title, string? Body, string? Error);

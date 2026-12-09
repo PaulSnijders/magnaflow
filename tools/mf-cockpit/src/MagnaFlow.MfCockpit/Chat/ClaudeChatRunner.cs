@@ -17,17 +17,32 @@ namespace MagnaFlow.MfCockpit.Chat;
 /// </summary>
 public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig config) : IChatRunner
 {
+    public Task<ChatRunResult> RunAsync(
+        string projectRoot,
+        string message,
+        string? resumeSessionId,
+        Action<string> onRawOutputLine,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(projectRoot, message, resumeSessionId, null, onRawOutputLine, cancellationToken);
+
     public async Task<ChatRunResult> RunAsync(
         string projectRoot,
         string message,
         string? resumeSessionId,
+        string? profileName,
         Action<string> onRawOutputLine,
         CancellationToken cancellationToken = default)
     {
         var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
         var timeout = config.Timeout;
         var read = ProjectConfigReader.ReadAgentProfiles(projectRoot);
-        var profile = read.Profiles.FirstOrDefault(p => p.Name == "chat");
+        var profile = read.Profiles.FirstOrDefault(p => p.Name == (profileName ?? "chat"));
+        if (profileName is not null && profile is not { ReadOnly: true })
+        {
+            // The chat's stored profile is gone, invalid or no longer read-only: never run wider.
+            return new ChatRunResult(2, resumeSessionId, null, false,
+                $"The chat did not run: {ChatTurn.ProfileProblem(projectRoot, profileName)}");
+        }
         if (profile is not null)
         {
             // Unchanged from 0044: the profile's own read flags come last and carry plan mode.

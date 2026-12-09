@@ -43,19 +43,48 @@ public static class ChatEndpoints
 
             var stopwatch = Stopwatch.StartNew();
             var chatId = string.IsNullOrEmpty(request.ChatId) ? ChatStore.NewId() : request.ChatId;
-            var chat = store.Load(project.Path, chatId)
+            var stored = store.Load(project.Path, chatId);
+            var chat = stored
                 ?? store.New(chatId, string.IsNullOrWhiteSpace(request.Title) ? request.Message : request.Title);
+
+            // The fields an app's backend may send. Profile and client are fixed by the first
+            // message of a chat; every refusal is a 400 that names its reason.
+            var profile = string.IsNullOrWhiteSpace(request.Profile) ? null : request.Profile.Trim();
+            var client = string.IsNullOrEmpty(request.Client) ? null : request.Client;
+            string? refusal = null;
+            if (client is not null && !ChatTurn.IsValidClient(client))
+                refusal = "client must be 1-40 characters of [a-z0-9-]";
+            else if (stored is not null && profile is not null && profile != stored.Profile)
+                refusal = stored.Profile is null
+                    ? $"this chat was started without a profile; it cannot change to '{profile}'"
+                    : $"this chat runs under profile '{stored.Profile}'; it cannot change to '{profile}'";
+            else if (stored is null && profile is not null)
+                refusal = ChatTurn.ProfileProblem(project.Path, profile);
+            if (refusal is not null)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await ctx.Response.WriteAsJsonAsync(new { error = refusal });
+                return;
+            }
+            if (stored is null)
+            {
+                chat.Profile = profile;
+                chat.Client = client;
+            }
 
             var stream = await StartStreamAsync(ctx, chatId);
             if (ctx.RequestAborted.IsCancellationRequested)
                 return; // cancelled before the agent started: nothing to save
 
+            // Stored as the user sent it: the history is the caller's, and only a run without a
+            // session gets it.
             chat.Messages.Add(ChatMessage.User(request.Message));
             var result = await ChatTurn.RunWithResumeFallbackAsync(
                 runner, project.Path, request.Message, chat,
                 text => stream.TryWrite(new { type = "notice", text }),
-                text => stream.TryWrite(new { type = "line", text }),
-                ctx.RequestAborted);
+                stream.LineWriter(),
+                ctx.RequestAborted,
+                ChatTurn.WithHistory(request.History, request.Message));
             var durationMs = stopwatch.ElapsedMilliseconds;
 
             if (result.ConfigError is not null)
@@ -133,8 +162,8 @@ public static class ChatEndpoints
             chat.Messages.Add(ChatMessage.User("Make this a command"));
             // No fresh-session fallback here: a fresh session knows nothing to write.
             var result = await runner.RunAsync(
-                project.Path, ChatTurn.CommandPrompt, chat.SessionId,
-                text => stream.TryWrite(new { type = "line", text }),
+                project.Path, ChatTurn.CommandPrompt, chat.SessionId, chat.Profile,
+                stream.LineWriter(),
                 ctx.RequestAborted);
             var durationMs = stopwatch.ElapsedMilliseconds;
 
@@ -211,6 +240,22 @@ public static class ChatEndpoints
             var json = JsonSerializer.Serialize(payload, FrameJson);
             await ctx.Response.WriteAsync($"data: {json}\n\n", ctx.RequestAborted);
             await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+        }
+
+        /// <summary>The callback for one run's raw agent lines: the unchanged `line` frame, then
+        /// the readable `text` and `step` frames that line gives (see <see cref="ChatFrames"/>).</summary>
+        public Action<string> LineWriter()
+        {
+            var frames = new ChatFrames();
+            return line =>
+            {
+                TryWrite(new { type = "line", text = line });
+                var (text, step) = frames.Read(line);
+                if (text is not null)
+                    TryWrite(new { type = "text", text });
+                if (step is not null)
+                    TryWrite(new { type = "step", text = step });
+            };
         }
 
         public void TryWrite(object payload)

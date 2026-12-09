@@ -1,10 +1,11 @@
 ---
 title: "Chat API for apps: profile, readable stream frames and a replayed history"
-status: ready
+status: done
 created: 2026-12-09
 resume: 0044-agent-profiles
 specs:
   - docs/specs/cockpit/chat.md
+attempts: 1
 ---
 
 ## Context

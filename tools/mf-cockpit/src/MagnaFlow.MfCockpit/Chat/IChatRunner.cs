@@ -21,4 +21,16 @@ public interface IChatRunner
         string? resumeSessionId,
         Action<string> onRawOutputLine,
         CancellationToken cancellationToken = default);
+
+    /// <summary>The same run under a named agent profile of the project (the chat's stored
+    /// `profile`); null is the default, the `chat` profile when the project has one. A runner
+    /// that knows no profiles runs as without one.</summary>
+    Task<ChatRunResult> RunAsync(
+        string projectRoot,
+        string message,
+        string? resumeSessionId,
+        string? profile,
+        Action<string> onRawOutputLine,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(projectRoot, message, resumeSessionId, onRawOutputLine, cancellationToken);
 }

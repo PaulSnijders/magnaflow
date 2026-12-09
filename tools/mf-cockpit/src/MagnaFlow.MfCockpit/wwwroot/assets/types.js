@@ -295,9 +295,9 @@
 
 /**
  * @typedef {object} ChatFrame  One `data:` frame of POST /api/projects/{name}/chat and .../chat/command.
- * @property {"start" | "notice" | "line" | "done"} type
+ * @property {"start" | "notice" | "line" | "text" | "step" | "done"} type
  * @property {string} [chatId]
- * @property {string} [text]  "line": one raw stream-json line; "notice": a one-line cockpit remark
+ * @property {string} [text]  "line": one raw agent output line; "text": the reply so far; "step": the agent's current step; "notice": a one-line cockpit remark
  * @property {string | null} [finalText]  "done"
  * @property {boolean} [timedOut]  "done"
  * @property {string | null} [sessionId]  "done"
@@ -312,6 +312,7 @@
  * @property {string} id
  * @property {string} title
  * @property {string} updated  ISO 8601
+ * @property {string | null} [client]  the label of the app that started the chat
  */
 
 /**
@@ -332,6 +333,8 @@
  * @property {string} updated
  * @property {StoredChatMessage[]} messages
  * @property {string[]} commands  ids of the commands Make this a command created, oldest first
+ * @property {string | null} [profile]  the agent profile a caller chose on the first message
+ * @property {string | null} [client]  the label of the app that started the chat
  */
 
 export {};
