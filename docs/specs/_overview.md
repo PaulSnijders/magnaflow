@@ -11,7 +11,7 @@ principles in [design](concepts/design.md).
 
 | Tool | Surface | Role |
 |---|---|---|
-| mf-worker | [worker](worker/run.md) | One-shot: execute one `ready` command (plan, implement, build, test, report), or one [action](concepts/actions.md) |
+| mf-worker | [worker](worker/run.md) | One-shot: execute one `ready` command (plan, implement, build, test, report), one [action](concepts/actions.md), or set an interrupted run back ([recover](worker/recover.md)) |
 | mf-watch | [watch](watch/mf-watch.md) | Long-running per project: poll the lane, dispatch to mf-worker, run due and requested actions, back off when idle |
 | mf-run | [run](run/mf-run.md) | One-shot: start/stop the project's own dev processes around a worker run |
 | mf-cockpit | [cockpit](cockpit/index.md) | Web window on one or more projects: lane, evidence, git, watcher, chat; writes only drafts and `draft → ready` |
@@ -29,7 +29,9 @@ reference. Each one can be replaced or run by hand.
    [watch supervision](concepts/watch-supervision.md).
 3. mf-worker runs the loop in [worker run](concepts/worker-run.md). It
    ends in `done`, `aborted`, or `questions` (a human answers in the qa
-   file and sets `ready` again).
+   file and sets `ready` again). A run whose worker is killed is set
+   back to `ready` at the next poll, see
+   [interrupted runs](concepts/worker-run.md#interrupted-runs).
 4. The rst report and its `summary:` line are the committed account. Raw
    logs stay machine-local, see [evidence layout](concepts/evidence-layout.md).
 5. The specs in the target repo were updated in the same commit

@@ -30,6 +30,7 @@ cockpit:   # mf-cockpit
   chat: { enabled: true, command: claude, args: [], timeout_minutes: 5 }
   run: { command: mf-run, timeout_seconds: 60 }
   watch: { command: mf-watch }   # Windows watch toggle only
+  worker: { command: mf-worker } # the command page's Reset to ready (`recover`)
   new_project: { root: ..., spec_kit: ..., templates: [...] }
 ```
 

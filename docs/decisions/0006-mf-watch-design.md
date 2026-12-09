@@ -8,6 +8,10 @@ status: accepted
 
 > Trimmed to the four-section format on 2026-10-08; design detail that the specs now hold was removed. The full original is in git history.
 
+Superseded in one part by 0028-interrupted-runs-recover-themselves.md: a
+stale `running` is set back by `mf-worker recover` when that is provably
+safe. The rest stands.
+
 ## Situation
 
 The worker (decision 0001) runs one command when called, and its

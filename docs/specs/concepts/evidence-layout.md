@@ -16,6 +16,7 @@ and what its readers rely on.
     test.log           # test command output per attempt (only with a `test:` gate)
     hook.log           # output of hooks.after_run (only with that hook)
     session.yml        # the agent session the last run ended with
+    state.yml          # only while a run is in flight: who runs it and where it is
   mf-watch.log, mf-watch.lock, mf-watch.wake   # mf-watch (watch-supervision)
   run/                 # mf-run PID files and service logs (mf-run), including the
                        # stable instance's stable.pid, stable.log, stable-publish.log
@@ -54,6 +55,44 @@ terminal outcome), overwriting the previous one. Nothing is written when
 the agent never reported one. Readers treat a missing file, a missing key
 or a blank value as "no session". See [session resume](session-resume.md).
 
+## state.yml {#state-yml}
+
+The worker's own account of a run in flight. It answers two questions
+no log can: does a worker still hold this command, and where is it.
+
+```yaml
+pid: 48213
+started: 2026-12-09T12:46:10.4821730Z   # the worker's process start time, UTC round-trip
+phase: agent             # plan | agent | build | tests | finishing
+attempt: 1               # 0 during plan
+max_attempts: 3
+phase_since: 2026-12-09T12:51:02Z
+```
+
+- **Written** once the preconditions pass, before the claim. So a
+  command that is `running` in git has a `state.yml` on the machine
+  that claimed it. Rewritten at every phase change, as a whole file
+  (write beside it, then rename), so a reader never sees half of one.
+- **Phases**: `plan`, then per attempt `agent`, `build`, `tests` (the
+  names an abort reason uses), then `finishing` from the work commit to
+  the end of the run (terminal commit, `mf-run start`, hook, promote).
+- **Deleted** whenever the worker itself moves the command out of
+  `running`: a pause, a terminal outcome, a refusal that sets it back
+  to `ready`, a failed claim. It stays when the worker stops and leaves
+  the command `running` (a git failure that exits 4), and of course
+  when the worker is killed.
+- **A worker is live** when `state.yml` exists, a process with that PID
+  exists and its OS start time matches `started` within ±2 s: the
+  PID-reuse guard of [mf-watch's lock file](watch-supervision.md#lock-file).
+- **An interrupted run** is a command that is `running` and has a
+  `state.yml` whose worker is not live: a worker on this machine
+  claimed it and is gone. [`mf-worker recover`](../worker/recover.md)
+  sets it back.
+- **`running` without a `state.yml`** proves nothing, and no tool acts
+  on it: the command is run by hand (`/cmd-go` claims `running` with no
+  worker at all), or on another machine, or by a worker from before
+  this file existed.
+
 ## Why machine-local
 
 The whole folder except `config.yml` is gitignored, as `.magnaflow/*`
@@ -84,7 +123,9 @@ committed as before. The work commit always excludes `.magnaflow/`.
 - **Cockpit** (`EvidenceReader`) is read-only and never writes here. It
   tails the three logs, reads `session.yml`, and computes duration from
   the timestamp in `claude.log`'s **first line** to the latest write of
-  the three logs, or to now while `running`. Because logs append, a
+  the three logs, or to now while `running` with a live worker (an
+  [interrupted run](#state-yml) ends at its latest write). It reads
+  `state.yml` for the live worker, the phase and the attempt. Because logs append, a
   re-run command's duration spans from its very first run, including
   any questions pause. The first-line header format is a contract: a
   first line that does not match the header gives no duration.
@@ -92,9 +133,10 @@ committed as before. The work commit always excludes `.magnaflow/`.
   draft's `resume:` with a raw session id.
 - **Worker** reads `session.yml` for self-resume and for `resume:`
   pointing at a command id. The existence of `.magnaflow/<id>/` is what
-  "this command has run" means to `ResumeResolver`.
+  "this command has run" means to `ResumeResolver`. `recover` reads
+  `state.yml`.
 
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Execution/AttemptLogWriter.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/SessionEvidence.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/GitClient.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Evidence/EvidenceReader.cs, tools/mf-run/src/MagnaFlow.MfRun/Runtime/StableInstance.cs, .gitignore
-Why: prompts/0017-cmd-terminal-commit-survives-evidence-staging.md, decisions/0018-stable-instance.md
+Why: prompts/0017-cmd-terminal-commit-survives-evidence-staging.md, decisions/0018-stable-instance.md, decisions/0028-interrupted-runs-recover-themselves.md

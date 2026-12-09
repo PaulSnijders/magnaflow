@@ -75,7 +75,7 @@ used to make every config change look ignored.
 ## Linux: `install.sh`
 
 ```text
-install.sh [--install-dir <dir>] [--config <path>] [--self-update] [--dry-run]
+install.sh [--install-dir <dir>] [--config <path>] [--self-update] [--unless-running] [--dry-run]
 ```
 
 | | |
@@ -148,12 +148,29 @@ Each tick takes exactly one decision, in this order:
 5. Any `docs/prompts/*-cmd-*.md` with `status: running` in its
    frontmatter, in the project of every running `mf-watch@` instance
    (unescaped like `%I`) or in the repo itself → skipped. Stopping a
-   watcher kills its worker, so a stale `running` left by a killed
-   worker blocks self-update until a human resets it.
-6. Otherwise it runs the repo's `install.sh --self-update` with the same
-   install dir and config. Success clears the failed-commit file; a
-   failure writes `HEAD` into it. Publish-first means a failure leaves
-   everything running.
+   watcher kills its worker, so an
+   [interrupted run](worker-run.md#interrupted-runs) blocks self-update
+   until it is set back: by mf-watch at its next poll, or by a human
+   where that was refused.
+6. Otherwise it runs the repo's `install.sh --self-update
+   --unless-running` with the same install dir and config. Success
+   clears the failed-commit file; a failure writes `HEAD` into it.
+   Publish-first means a failure leaves everything running.
+
+**The check is made twice.** Publishing takes a minute or more, and a
+watcher may dispatch a command meanwhile; stopping the watchers then
+would kill that run seconds after it began. With `--unless-running`,
+`install.sh` repeats check 5 after the publish, immediately before it
+stops the first daemon. When a command is running by then it stops
+nothing, removes the staging directory, prints `skipped: <cmd> is
+running` and exits 3. The tick logs `skipped: a command started while
+publishing` and writes no failed-commit file, so the next tick tries
+again (and skips on check 5, before publishing, for as long as that
+command runs). The check is one piece of code used at both moments,
+not two copies. A manual `install.sh` without the flag stops the
+daemons whatever is running, as before. What is left is the moment
+between the second check and the stop, well under a second; a run
+killed there is an interrupted run like any other.
 
 It reads the local `HEAD` only and never fetches. Pulling is the
 watcher's `git_sync`. Every decision is one line, timestamped, on stdout

@@ -35,7 +35,9 @@ Checked in this order. Nothing is written or committed until all pass.
 
 ## The run
 
-1. **Claim**: write `status: running`, commit only the cmd file
+1. **Claim**: write [`state.yml`](evidence-layout.md#state-yml) (from
+   here on it follows the run's phase, and it is deleted when the run
+   ends), then write `status: running`, commit only the cmd file
    (`mf-worker: <id> -> running`). No push. The claim is all or
    nothing: when staging or the claim commit fails, the worker unstages
    what it staged and writes the cmd file (and an rst a re-run deleted)
@@ -115,7 +117,8 @@ invoking branch.
 - The whole run is still bounded from outside by mf-watch's
   `worker_timeout_minutes` (machine config, default 120). A project
   that raises the agent timeout raises that one too, or mf-watch kills
-  the run and the command stays `running`.
+  the run and the command is left `running`: an
+  [interrupted run](#interrupted-runs).
 - **Retry prompt.** A retry that can resume the failed attempt's
   session sends only the failure feedback. When there is no session to
   resume (a crash before any session id was reported), the fresh
@@ -272,7 +275,20 @@ status and rst are written but uncommitted, and that the next run will
 refuse on a dirty tree. Exit 4. Staging the evidence directory can never
 cause this; see [evidence layout](evidence-layout.md#what-the-worker-commits).
 A git failure anywhere else mid-run also exits 4 and leaves the command
-committed as `running` for a human to reset.
+committed as `running`: an [interrupted run](#interrupted-runs).
+
+## Interrupted runs {#interrupted-runs}
+
+A worker that is killed (a watcher stop or restart, an install, mf-watch's
+`worker_timeout_minutes`, a reboot) or that stops on a git failure
+leaves its command `running` with nobody working on it. The run itself
+cannot repair that. [`mf-worker recover`](../worker/recover.md) does,
+from outside: on a clean tree it sets the command back to `ready` at
+the cost of one attempt, or ends it `aborted` when the attempts are
+used up. mf-watch asks for it at its next poll
+([mf-watch](../watch/mf-watch.md#one-poll)); the cockpit's Reset to
+ready asks for it on a click. A tree with changes, or a copy left on a
+work branch, is refused and waits for a human.
 
 ## Agent invocation
 
@@ -304,4 +320,4 @@ body.
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Execution/TaskRunner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/PromptBuilder.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/ConventionLoader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Agents/ClaudeCodeRunner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/GitClient.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/TouchedPaths.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/CommandInfrastructure.cs
-Why: decisions/0005-worker-v0-2-direction.md, decisions/0018-stable-instance.md, prompts/0011-rst-worker-one-commit-per-run.md, prompts/0015-rst-plan-file-only-on-questions.md, prompts/0037-cmd-worker-path-scoped-checks.md, prompts/0046-cmd-hooks-after-run-and-promote.md
+Why: decisions/0005-worker-v0-2-direction.md, decisions/0018-stable-instance.md, prompts/0011-rst-worker-one-commit-per-run.md, prompts/0015-rst-plan-file-only-on-questions.md, prompts/0037-cmd-worker-path-scoped-checks.md, prompts/0046-cmd-hooks-after-run-and-promote.md, decisions/0028-interrupted-runs-recover-themselves.md

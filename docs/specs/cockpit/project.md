@@ -76,7 +76,13 @@ off; the rest sits behind "+ N older". The server's ordinal order (`0005 < 0005B
 is reversed only at render time, so a follow-up sits above its parent
 (marker ↱). Duration comes from the first line of `claude.log` up to the
 last evidence write. It renders as `m:ss` under an hour and `h:mm:ss`
-above. A `draft` row offers **Make ready**, which flips exactly
+above. A `running` row whose run is
+[interrupted](../concepts/evidence-layout.md#state-yml) shows the pill
+`interrupted` in the `aborted` colour, its `title` saying that no
+worker process holds it, and its duration stops at the last evidence
+write; the [command page](command.md#run-line) has the details and the
+reset. While any command is `running`, the lane refetches every 30
+seconds, because a worker that dies raises no event. A `draft` row offers **Make ready**, which flips exactly
 `draft → ready` and wakes the watcher, through the same endpoint as the
 command page's [button](command.md#header). See [command lifecycle](../concepts/command-lifecycle.md).
 

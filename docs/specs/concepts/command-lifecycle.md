@@ -89,7 +89,7 @@ as a `## Warning` section, never overwriting the report.
 draft ─► ready ─► running ─► done
            ▲         ├─────► aborted
            │         ├─────► questions ─► (human answers) ─► ready
-           └─────────┴─ mf-run stop failed: back to ready
+           └─────────┴─ mf-run stop failed, or the run was interrupted: back to ready
 ```
 
 | Transition | Actor |
@@ -101,12 +101,20 @@ draft ─► ready ─► running ─► done
 | `running → questions / done / aborted` | worker only |
 | `running → ready` | worker, only when `mf-run stop` fails before implementation |
 | `questions → ready` | human, after answering in the qa file |
-| stuck `running → ready`, `aborted → ready` | human, by hand |
+| interrupted `running → ready` or `aborted` | worker ([`recover`](../worker/recover.md)), asked by mf-watch at a poll or by the cockpit's Reset to ready; or a human, by hand |
+| `aborted → ready` | human, by hand |
 
 - `draft` is invisible to every tool that executes; nothing executes it.
-- The worker runs only `ready`. A `running` command is refused with a
-  hint that an earlier run was probably interrupted. Resetting it is a
-  human decision.
+- The worker runs only `ready`. A `running` command is refused by
+  `run` with a hint that an earlier run was probably interrupted.
+- **An interrupted run** (`running`, claimed by a worker on this
+  machine that is gone, see
+  [evidence layout](evidence-layout.md#state-yml)) is set back by
+  `mf-worker recover`, and only on a clean tree. It costs one attempt:
+  back to `ready` while attempts remain, else `aborted`. mf-watch asks
+  for it by itself, so a killed worker does not leave the lane waiting
+  for a human. Where `recover` refuses, the command stays `running` and
+  the human is at bat.
 - mf-watch only reads statuses and the worker's exit code. It never
   writes one ([watch supervision](watch-supervision.md)).
 - `aborted` is a normal terminal status, not an exception. Setting it
@@ -131,6 +139,7 @@ Every transition is committed; files never move. Commit messages in use:
 | worker claim | `mf-worker: <id> -> running` |
 | worker pause / refusal | `mf-worker: <id> -> questions`, `mf-worker: <id> -> ready (<run command> stop failed)` |
 | worker terminal | `command <id>: <title>` (folded branchless run), else `mf-worker: <id> -> done\|aborted (N attempt(s))` |
+| worker recover | `mf-worker: <id> -> ready (interrupted, attempt n/m used)`, `mf-worker: <id> -> aborted (interrupted, N attempt(s))` |
 | cockpit | `cockpit: create draft <id>`, `cockpit: ready <id>`, `cockpit: create follow-up draft <id> (from <parent>)` |
 
 The conventions and [design](design.md#iii-git-is-the-database) say
@@ -144,4 +153,4 @@ on a work branch ([worker run](worker-run.md#branches)).
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/CmdFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/CmdStatus.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/PromptScanner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/PlnFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/QaFile.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Prompts/RstFile.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Prompts/DraftWriter.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Prompts/CmdFileLite.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Prompts/LaneScanner.cs
-Why: decisions/0005-worker-v0-2-direction.md, decisions/0015-rst-summary-line.md, decisions/0024-chat-drafts-commands-again.md
+Why: decisions/0005-worker-v0-2-direction.md, decisions/0015-rst-summary-line.md, decisions/0024-chat-drafts-commands-again.md, decisions/0028-interrupted-runs-recover-themselves.md

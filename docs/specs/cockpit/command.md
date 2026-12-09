@@ -28,6 +28,43 @@ primary button. It flips exactly `draft → ready`: the server answers
 at once instead of after its backed-off sleep. A failed wake write is
 logged and does not fail the flip.
 
+## Run line {#run-line}
+
+Only while the command is `running`: one line under the meta line that
+says whether someone is working on it and where they are. It is there
+without a click. All of it comes from
+[`state.yml`](../concepts/evidence-layout.md#state-yml) and the logs;
+the cockpit asks no process anything except whether that PID lives.
+
+- **A live worker**: `worker alive (pid 48213) · attempt 1/3: agent ·
+  4:12 in this phase · last output 8 s ago`. The phase reads
+  `planning`, `attempt n/m: agent`, `attempt n/m: build`, `attempt n/m:
+  tests` or `finishing`. Both times tick in the page. `last output` is
+  the latest write of the three logs; from 15 minutes without one it
+  reads `quiet for 17 min` in the warning colour: the worker lives, the
+  agent may not. During `plan` and `agent` a second, muted line shows
+  the agent's last step, worded as in the chat's
+  [working state](chat.md#working-state) from the last tool call in
+  the `claude.log` tail (`Running dotnet build`). No tool call in the
+  tail, no second line.
+- **An interrupted run**: `no worker process: this run was interrupted ·
+  last output 13:46:38 (2 h ago)`, in the `aborted` colour, with the
+  button **Reset to ready**. The button asks the worker:
+  `POST …/commands/{id}/recover` spawns `<cockpit.worker.command>
+  recover --project <root> <id>`
+  ([recover](../worker/recover.md)) and shows its exit code and output
+  inline, never swallowed. A refusal for changes in the tree links to
+  the [changes page](changes.md). After exit 0 the cockpit writes the
+  wake file, as Make this command ready does. The endpoint answers 409
+  without spawning when the command is not an interrupted run as the
+  cockpit sees it. The cockpit writes no status itself here.
+- **No `state.yml`**: `no worker on this machine holds this run: it
+  runs by hand or on another machine`, muted, and no button.
+
+mf-watch asks for the same recovery by itself at its next poll, so the
+button is for when that was refused (changes in the tree that have
+since been committed or discarded) or when no watcher runs.
+
 ## Lane files
 
 Command, Plan, Questions and Report. The Command card shows the cmd
@@ -83,6 +120,10 @@ parent is a 409 as well.
 (the summary bar on `lane`). Evidence from *any* command in the project
 triggers it; the refetch is cheap.
 
+While the command is `running` the page also refetches every 30
+seconds: a worker that dies writes no file, so no event would ever say
+so.
+
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0007-cockpit-design.md
+Why: decisions/0007-cockpit-design.md, decisions/0028-interrupted-runs-recover-themselves.md

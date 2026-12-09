@@ -67,9 +67,28 @@ on, see [branch follow](#branch-follow).
    are read. Status is trimmed and lowercased. A file with missing or
    invalid frontmatter is skipped with a `scan warning:` log line.
    The scan runs even when the pull failed.
-3. Every `running` command not seen before by this process is reported
-   once as stale (logged and notified). mf-watch never picks it up
-   again. Resetting it is the human's job, as with `questions`.
+3. A `running` command at a scan is not a run of this mf-watch: it runs
+   one worker at a time and waits for it. It may be an interrupted run.
+   Only when the pull succeeded (or `git_sync` is off), mf-watch asks
+   the worker to set it back: it spawns
+   `<worker.command> recover --project <root> <id> <worker.args...>`
+   ([recover](../worker/recover.md)), logged prefixed `[<id>]` after
+   one line `[<id>] found 'running' with no run in flight — recovering`.
+   mf-watch decides nothing itself; the exit code is the answer:
+   - 0: the command is `ready` again. This counts as activity, and the
+     lane is scanned again, so step 4 dispatches it in this same poll,
+     in queue order.
+   - 1: it ended `aborted`, notified as after a run.
+   - 3: refused (changes in the tree, a worker that is still live, or
+     no worker of this machine claimed it: it runs by hand or
+     elsewhere). The command stays `running`, and the human is told
+     once, with the worker's reason.
+   - anything else: `<id>: error`.
+
+   Once per interruption: an id is not tried again by this process
+   until mf-watch has dispatched it once more. So a refusal does not
+   repeat every poll; after the human has cleaned up, the cockpit's
+   Reset to ready (or `mf-worker recover` by hand) is the way on.
 4. Only when the pull succeeded (or `git_sync` is off): the first
    `ready` command in scan order, strictly one at a time: spawn
    `<worker.command> run --project <root> <id> <worker.args...>` in the
@@ -197,9 +216,9 @@ never a force-push, and never a merge commit.
   conflict is notified once and resolving it is the human's job.
 - **No dispatch on an unsynced tree**: when the pull fails, for a
   conflict or any other reason (offline, no upstream, a dirty tree,
-  which a rebase refuses), the poll still scans and reports stale
-  `running`, then logs `dispatch skipped: the working copy could not be
-  synced` and runs nothing. It does not push either: the push would only
+  which a rebase refuses), the poll still scans, then logs `dispatch
+  skipped: the working copy could not be synced` and runs nothing: no
+  command and no `recover`. It does not push either: the push would only
   be rejected again. The next poll whose pull succeeds dispatches and
   pushes.
 - **Once, not every poll**: a pull failure notifies once per state. The
@@ -334,7 +353,8 @@ stalls the loop.
 | `<id>: done` / `<id>: aborted` | run finished |
 | `<id>: questions` | the human must answer |
 | `<id>: error` | unexpected exit, timeout or status |
-| `<id>: stale running` | found `running` without having started it |
+| `<id>: interrupted, queued again` | an interrupted run was set back to `ready`; the worker's line (attempts used) is the message |
+| `<id>: stale running` | an interrupted run that `recover` refused to set back; the reason is the message |
 | `mf-watch: git pull conflict` | the rebase stopped on a conflict and was aborted, and no `on_conflict` action resolved it; the files are in the message. Once per state |
 | `mf-watch: git conflict resolved` | the `on_conflict` action resolved a conflict; the files are in the message |
 | `mf-watch: git pull failed` | any other pull failure. Once per state |
@@ -407,4 +427,4 @@ goes to stderr and the log but is never an error.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0006-mf-watch-design.md, decisions/0026-tree-none-actions-beside-the-worker.md
+Why: decisions/0006-mf-watch-design.md, decisions/0026-tree-none-actions-beside-the-worker.md, decisions/0028-interrupted-runs-recover-themselves.md

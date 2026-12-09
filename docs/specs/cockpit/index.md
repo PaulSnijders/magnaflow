@@ -16,8 +16,11 @@ item is listed when it is:
 - `aborted`: only while it is the highest lane id in its project
   (ordinal, `0005 < 0005B < 0006`). Any higher id counts as "seen it":
   a follow-up, the next number, even a malformed lane file.
-- `running` with no evidence write for 15 minutes ("may be stuck").
-  Without an evidence directory the cmd file's own mtime is used.
+- `running` and [interrupted](../concepts/evidence-layout.md#state-yml)
+  ("interrupted"): at once, no waiting period.
+- `running` otherwise, with no evidence write for 15 minutes ("may be
+  stuck"). Without an evidence directory the cmd file's own mtime is
+  used.
 
 `draft` and `ready` never appear. Each item links to
 `command.html?p=<name>&id=<id>`. See

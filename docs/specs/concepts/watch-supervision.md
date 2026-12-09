@@ -65,7 +65,11 @@ Consequences that must stay true:
 
 - Stopping kills an in-flight mf-worker with the watcher: the process
   tree on Windows, the unit's control group on Linux. The command is
-  then left `running` for a human to reset.
+  then left `running`, an
+  [interrupted run](worker-run.md#interrupted-runs): the next watcher
+  that polls the project asks the worker to set it back, so starting
+  the watcher again also starts that command again (on a clean tree,
+  at the cost of one attempt).
 - On Windows a watcher that dies immediately (bad project path, invalid
   config) shows "started" and then simply never shows as running. Its
   stderr goes nowhere, because mf-watch logs only after it has started.
