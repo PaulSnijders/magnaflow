@@ -1,6 +1,6 @@
 ---
 title: "Hooks: a project script after a run and after a promote"
-status: draft
+status: ready
 created: 2026-12-09
 specs:
   - docs/specs/concepts/worker-run.md
