@@ -103,7 +103,10 @@ Shift or Meta is left to the browser.
   Escape closes it (from a text field too). Focus then returns to the
   control that opened it.
 - **Visible**: a control reached by keyboard shows a clear focus ring
-  and its row a highlight; the mouse shows neither. A focused row is
+  and its row a highlight; the mouse shows neither. A row that holds a
+  text field (the chat composer) never gets the row highlight: browsers
+  count a clicked text field as keyboard focus, so the field's own
+  focus ring is its only cue. A focused row is
   scrolled into view clear of the sticky header and summary bar.
 - Focus survives a live refetch (see [page rendering](#page-rendering)).
 

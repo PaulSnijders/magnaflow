@@ -26,6 +26,9 @@ item and sticks to the bottom of the window:
   and line up with the input's edges. Ctrl+Enter sends.
 - The context line, when there is one, sits just above the input inside
   the composer.
+- Focus in the input shows only the input's own focus ring; the
+  composer's background never changes (see
+  [keyboard](index.md#keyboard)).
 
 ## Address
 

@@ -86,7 +86,10 @@ are open and vendor-neutral, readable without MagnaFlow.
   modules rendered with Preact + htm, vendored in
   `wwwroot/assets/vendor/`: no npm, no build step, no CDN. Every page
   stays its own HTML file (no SPA). The logo and banner are build-time
-  links from `assets/`. Why: decisions/0022-cockpit-preact-htm.md
+  links from `assets/`. Page width: the Overview (`index.html`) is
+  at most 1100px wide; every other page at most 1600px, centred, so
+  lanes, logs, specs and the chat use a modern screen.
+  Why: decisions/0022-cockpit-preact-htm.md
 - **Cockpit keyboard**: every page is usable from the keyboard alone,
   arrows to move and Enter or Space to act, by one shared model:
   [cockpit keyboard](../cockpit/index.md#keyboard).
