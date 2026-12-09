@@ -1,6 +1,8 @@
 namespace MagnaFlow.MfCockpit.Chat;
 
-public sealed record ChatRunResult(int ExitCode, string? SessionId, string? FinalText, bool TimedOut)
+/// <summary>ConfigError is set when the agent was not started at all: the project's `chat`
+/// profile is written but unusable (docs/specs/cockpit/chat.md "Read-only by construction").</summary>
+public sealed record ChatRunResult(int ExitCode, string? SessionId, string? FinalText, bool TimedOut, string? ConfigError = null)
 {
     public bool Succeeded => ExitCode == 0 && !TimedOut;
 }

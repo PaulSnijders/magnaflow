@@ -60,11 +60,36 @@ to the cockpit chat for its project.
 
 Each message spawns `chat.command` (default `claude`) in the project
 root as `-p --output-format stream-json --verbose --permission-mode plan`,
-with the message on stdin. `chat.args` are appended after the fixed args,
-so config can narrow the agent but never remove plan mode. The process
-has a hard timeout (`chat.timeout_minutes`, default 5) and is killed when
-the browser disconnects. Make this a command uses the same spawn; the
-agent only writes text, the cockpit writes the command file.
+with the message on stdin. The process has a hard timeout and is killed
+when the browser disconnects. Make this a command uses the same spawn;
+the agent only writes text, the cockpit writes the command file.
+
+What follows the fixed args depends on the project:
+
+- **The project has a `chat` profile** (`agent.profiles.chat` in its
+  `config.yml`, see [agent profiles](../concepts/agent-profiles.md)):
+  the profile's flags are appended and `chat.args` is not used. The
+  agent then has only Read, Grep and Glob, and every read outside the
+  project root is refused: read-only by construction, not by agreement.
+  The chat always gets the `read` flags in plan mode, whatever the
+  profile's `access`, and the profile's `commands` are not available in
+  the chat. The timeout is the profile's `timeout_minutes`, else
+  `chat.timeout_minutes`.
+- **No `chat` profile**: `chat.args` are appended, as before, and the
+  timeout is `chat.timeout_minutes` (default 5). This is plan mode only,
+  which is the agent's agreement and not a boundary: see
+  [the limits](../concepts/agent-profiles.md#limits). A later
+  `--permission-mode` in `chat.args` replaces plan mode.
+- **A `chat` profile that is written but invalid**: no agent starts.
+  The reply is one `notice` frame, "The chat did not run:
+  .magnaflow/config.yml has an invalid chat profile: …", stored in the
+  chat as a notice, and `done` has no `finalText`. Make this a command
+  gets the same text as its `commandError`. The cockpit never falls back
+  to `chat.args` here, so a typo cannot widen the chat. A `config.yml`
+  that is missing or does not parse as YAML counts as no profile.
+
+The profile is read from disk on every message, so an edit needs no
+cockpit restart.
 
 ## Stream contract
 
@@ -79,7 +104,9 @@ takes its title from `title`, else from `message`.
   server has no file for starts a new chat under that id.
 - `{type: "notice", text}`: a one-line remark from the cockpit, shown
   muted in the conversation. Used when the stored agent session could
-  not be resumed (see [history](#history)).
+  not be resumed (see [history](#history)) and when the project's `chat`
+  profile is invalid (see
+  [read-only by construction](#read-only-by-construction)).
 - `{type: "line", text}`: every raw agent output line, as it arrives. The
   page never shows the raw JSON. From these it previews the assistant's
   text and the agent's current step (see [working state](#working-state)).
@@ -226,4 +253,4 @@ lists, blockquotes, paragraphs and GitHub-style pipe tables.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0007-cockpit-design.md, decisions/0024-chat-drafts-commands-again.md
+Why: decisions/0007-cockpit-design.md, decisions/0024-chat-drafts-commands-again.md, decisions/0025-agent-profiles-per-project.md

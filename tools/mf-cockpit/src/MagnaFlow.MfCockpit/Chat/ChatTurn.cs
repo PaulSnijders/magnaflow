@@ -41,7 +41,8 @@ public static partial class ChatTurn
         var resumeId = chat.SessionId;
         var result = await runner.RunAsync(projectRoot, message, resumeId, onLine, cancellationToken);
 
-        if (resumeId is null || result.FinalText is not null || result.TimedOut || cancellationToken.IsCancellationRequested)
+        if (resumeId is null || result.FinalText is not null || result.TimedOut || result.ConfigError is not null
+            || cancellationToken.IsCancellationRequested)
             return result;
 
         chat.Messages.Add(ChatMessage.Notice(ResumeFailedNotice));

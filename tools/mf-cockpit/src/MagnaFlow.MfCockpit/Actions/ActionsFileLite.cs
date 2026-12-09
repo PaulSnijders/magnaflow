@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using MagnaFlow.MfCockpit.Config;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -7,7 +8,7 @@ namespace MagnaFlow.MfCockpit.Actions;
 
 /// <summary>One action as the Actions card shows it. Schedule is display text: `every N min`,
 /// `daily HH:mm`, `cron &lt;expr&gt;` or `manual`, followed by ` · if &lt;condition&gt;` when the action
-/// has one. An invalid action has its problems in Error (joined by "; ") and an empty Kind and
+/// has one and ` · profile &lt;name&gt;` when it runs under an agent profile. An invalid action has its problems in Error (joined by "; ") and an empty Kind and
 /// Schedule.</summary>
 public sealed record ActionLite(string Name, string? Description, string Kind, string Schedule, string? Error = null);
 
@@ -55,6 +56,9 @@ public static class ActionsFileLite
         if (actions is null)
             return (null, "no 'actions:' section");
 
+        // Read once, and only when an action names a profile.
+        HashSet<string>? profileNames = null;
+
         var result = new List<ActionLite>();
         foreach (var (name, a) in actions)
         {
@@ -87,6 +91,16 @@ public static class ActionsFileLite
                 Problem("condition_args", "needs condition");
             if (!string.IsNullOrWhiteSpace(a?.Condition) && schedules.Count == 0)
                 Problem("condition", "needs every_minutes, at or cron (only a scheduled run evaluates it)");
+            if (a?.Profile is not null && string.IsNullOrWhiteSpace(a.Profile))
+                Problem("profile", "must name a profile");
+            else if (a?.Profile is not null && hasScript)
+                Problem("profile", "is only for a prompt action");
+            else if (a?.Profile is not null)
+            {
+                profileNames ??= [.. ProjectConfigReader.ReadAgentProfiles(projectRoot).Profiles.Select(p => p.Name)];
+                if (!profileNames.Contains(a.Profile.Trim()))
+                    Problem("profile", $"'{a.Profile.Trim()}' is not a profile in agent.profiles of .magnaflow/config.yml");
+            }
             var description = string.IsNullOrWhiteSpace(a?.Description) ? null : a.Description.Trim();
             if (problems.Count > 0)
             {
@@ -100,6 +114,8 @@ public static class ActionsFileLite
                 : "manual";
             if (!string.IsNullOrWhiteSpace(a.Condition))
                 schedule += $" · if {a.Condition.Trim()}";
+            if (a.Profile is not null)
+                schedule += $" · profile {a.Profile.Trim()}";
             result.Add(new ActionLite(name, description, hasScript ? "script" : "prompt", schedule));
         }
 
@@ -145,6 +161,7 @@ public static class ActionsFileLite
         public int? TimeoutMinutes { get; set; }
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
+        public string? Profile { get; set; }
     }
 
     private sealed class LastDto

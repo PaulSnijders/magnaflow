@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MagnaFlow.MfCockpit.Agents;
 using MagnaFlow.MfCockpit.Models;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
@@ -48,6 +49,33 @@ public static class ProjectConfigReader
     /// <summary>Whether the project opts into mf-run's stable instance (`run.stable`) — presence
     /// only, its shape is mf-run's concern. False for a file that fails to parse.</summary>
     public static bool HasRunStable(string content) => TryDeserialize(content)?.Run?.Stable is not null;
+
+    /// <summary>`agent.profiles` of the project's config.yml (docs/specs/concepts/agent-profiles.md),
+    /// validated by the cockpit's own copy of AgentProfiles. Profiles holds the valid ones, Invalid
+    /// the problems of the others. ChatWritten: a `chat` profile is written, valid or not (also true
+    /// when the section is not a mapping at all), so the chat must not run without it. A missing
+    /// file or one that does not parse has no profiles.</summary>
+    public sealed record AgentProfilesRead(IReadOnlyList<AgentProfile> Profiles, IReadOnlyList<string> Invalid, bool ChatWritten);
+
+    public static AgentProfilesRead ReadAgentProfiles(string projectRoot)
+    {
+        object? raw = null;
+        try
+        {
+            var path = ConfigPath(projectRoot);
+            if (File.Exists(path))
+                raw = TryDeserialize(File.ReadAllText(path))?.Agent?.Profiles;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Unreadable: the same as no file.
+        }
+        var invalid = new List<string>();
+        var profiles = AgentProfiles.Parse(raw, projectRoot, invalid);
+        var chatWritten = raw is not null
+            && (raw is not IDictionary<object, object> map || map.Keys.Any(k => k?.ToString() == "chat"));
+        return new AgentProfilesRead(profiles, invalid, chatWritten);
+    }
 
     /// <summary>PUT's own gate (ontwerp-v0.3.md "Save flow"): a real YAML syntax error is a
     /// rejection (400, with position info for display); an unrecognized top-level key is only ever
@@ -120,7 +148,14 @@ public static class ProjectConfigReader
         public CommandDto? Build { get; set; }
         public CommandDto? Test { get; set; }
         public DefaultsDto? Defaults { get; set; }
+        public AgentSectionDto? Agent { get; set; }
         public RunSectionDto? Run { get; set; }
+    }
+
+    private sealed class AgentSectionDto
+    {
+        /// <summary>Untyped: AgentProfiles.Parse validates it key by key.</summary>
+        public object? Profiles { get; set; }
     }
 
     private sealed class CommandDto

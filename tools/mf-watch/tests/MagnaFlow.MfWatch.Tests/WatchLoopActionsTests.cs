@@ -241,6 +241,17 @@ public class WatchLoopActionsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_profile_on_a_script_action_skips_it_and_one_on_a_prompt_action_is_fine()
+    {
+        WriteActions("actions:\n  bad:\n    script: tools/x\n    profile: gate\n  gate:\n    prompt: Judge.\n    profile: gate\n");
+
+        await Loop().PollOnceAsync();
+
+        Assert.Single(_log, l => l == "actions.yml: action 'bad': profile is only for a prompt action; action skipped");
+        Assert.DoesNotContain(_log, l => l.Contains("action 'gate'"));
+    }
+
+    [Fact]
     public async Task A_bad_cron_skips_only_that_action_logged_once_per_edit()
     {
         WriteActions("actions:\n  nightly:\n    script: tools/n\n    at: \"00:30\"\n  weekly:\n    script: tools/w\n    cron: \"0 4 * * 9\"\n");

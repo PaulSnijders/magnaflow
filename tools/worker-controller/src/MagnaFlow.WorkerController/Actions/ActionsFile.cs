@@ -8,7 +8,9 @@ namespace MagnaFlow.WorkerController.Actions;
 /// <summary>One validated entry under `actions:` (docs/specs/concepts/actions.md "The file").
 /// Exactly one of Script and Prompt is set; at most one of EveryMinutes, At and Cron. Condition (with
 /// ConditionArgs) only on a scheduled action: only `--trigger schedule` evaluates it. The worker
-/// only validates Cron; mf-watch decides when an action runs.</summary>
+/// only validates Cron; mf-watch decides when an action runs. Profile (prompt actions only) names
+/// an entry of `agent.profiles` in config.yml; whether it exists is checked when the action runs.
+/// TimeoutWritten: the action has its own timeout_minutes, which then wins over the profile's.</summary>
 public sealed record ActionDefinition(
     string Name,
     string? Description,
@@ -20,7 +22,9 @@ public sealed record ActionDefinition(
     TimeSpan Timeout,
     string? Condition,
     IReadOnlyList<string> ConditionArgs,
-    CronExpression? Cron = null);
+    CronExpression? Cron = null,
+    string? Profile = null,
+    bool TimeoutWritten = false);
 
 /// <summary>actions.yml parsed. Error is set only when the file as a whole is unusable (missing,
 /// invalid YAML, no `actions:` section); then Actions is null. Otherwise Actions holds the valid
@@ -126,6 +130,11 @@ public static class ActionsFile
             if (!string.IsNullOrWhiteSpace(a.Condition) && schedules.Count == 0)
                 Problem("condition", "needs every_minutes, at or cron (only a scheduled run evaluates it)");
 
+            if (a.Profile is not null && string.IsNullOrWhiteSpace(a.Profile))
+                Problem("profile", "must name a profile");
+            else if (a.Profile is not null && hasScript)
+                Problem("profile", "is only for a prompt action");
+
             if (problems.Count > 0)
             {
                 invalid[name] = problems;
@@ -143,7 +152,9 @@ public static class ActionsFile
                 TimeSpan.FromMinutes(a.TimeoutMinutes ?? DefaultTimeoutMinutes),
                 a.Condition?.Trim(),
                 a.ConditionArgs ?? [],
-                cron));
+                cron,
+                a.Profile?.Trim(),
+                a.TimeoutMinutes is not null));
         }
 
         return new ActionsFileResult(actions, invalid, null);
@@ -166,5 +177,6 @@ public static class ActionsFile
         public int? TimeoutMinutes { get; set; }
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
+        public string? Profile { get; set; }
     }
 }

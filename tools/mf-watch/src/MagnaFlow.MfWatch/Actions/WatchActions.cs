@@ -101,6 +101,12 @@ public static class WatchActions
             return (null, "condition_args needs condition");
         if (!string.IsNullOrWhiteSpace(a?.Condition) && set.Count == 0)
             return (null, "condition needs every_minutes, at or cron (only a scheduled run evaluates it)");
+        // Whether the profile exists is config.yml's business, which mf-watch never reads:
+        // mf-worker refuses an unknown one with exit 2.
+        if (a?.Profile is not null && string.IsNullOrWhiteSpace(a.Profile))
+            return (null, "profile must name a profile");
+        if (a?.Profile is not null && hasScript)
+            return (null, "profile is only for a prompt action");
         return (new WatchAction(name, a?.EveryMinutes, at, cron), null);
     }
 
@@ -161,6 +167,7 @@ public static class WatchActions
         public string? Cron { get; set; }
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
+        public string? Profile { get; set; }
     }
 
     private sealed class LastDto

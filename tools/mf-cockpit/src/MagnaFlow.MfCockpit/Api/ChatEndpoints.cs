@@ -58,6 +58,12 @@ public static class ChatEndpoints
                 ctx.RequestAborted);
             var durationMs = stopwatch.ElapsedMilliseconds;
 
+            if (result.ConfigError is not null)
+            {
+                // No agent ran: say why, in the conversation and in the stored chat.
+                chat.Messages.Add(ChatMessage.Notice(result.ConfigError));
+                stream.TryWrite(new { type = "notice", text = result.ConfigError });
+            }
             chat.Messages.Add(ChatMessage.Agent(result.FinalText, result.TimedOut, durationMs));
             if (result.SessionId is not null)
                 chat.SessionId = result.SessionId;
@@ -138,7 +144,9 @@ public static class ChatEndpoints
 
             string? commandId = null;
             string? commandError = null;
-            if (result.TimedOut)
+            if (result.ConfigError is not null)
+                commandError = OneLine(result.ConfigError);
+            else if (result.TimedOut)
                 commandError = "the agent timed out";
             else if (ctx.RequestAborted.IsCancellationRequested)
                 commandError = "cancelled";

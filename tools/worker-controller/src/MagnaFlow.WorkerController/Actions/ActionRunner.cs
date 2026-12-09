@@ -73,7 +73,22 @@ public sealed class ActionRunner(
                 error(configError!);
                 return ExitCodes.UsageError;
             }
-            agent = agentFactory(config.WithAgentTimeout(action.Timeout));
+            var agentConfig = config.WithAgentTimeout(action.Timeout);
+            if (action.Profile is not null)
+            {
+                var profile = config.Profiles.FirstOrDefault(p => p.Name == action.Profile);
+                if (profile is null)
+                {
+                    error($"{ActionsFile.PathFor(projectRoot)}: action '{name}': profile '{action.Profile}' is not a profile in agent.profiles of {ProjectConfig.ConfigPath(projectRoot)}");
+                    return ExitCodes.UsageError;
+                }
+                // The action's own timeout_minutes wins, then the profile's, then the default.
+                var timeout = !action.TimeoutWritten && profile.TimeoutMinutes is { } minutes
+                    ? TimeSpan.FromMinutes(minutes)
+                    : action.Timeout;
+                agentConfig = config.WithAgent(timeout, AgentProfiles.Argv(profile, config.AgentArgs, projectRoot, chat: false));
+            }
+            agent = agentFactory(agentConfig);
             if (!await agent.IsAvailableAsync(projectRoot))
             {
                 error($"agent '{config.AgentCommand}' is not available; install/authenticate it or set agent.command in .magnaflow/config.yml");

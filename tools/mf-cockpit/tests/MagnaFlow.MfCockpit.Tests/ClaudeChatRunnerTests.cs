@@ -1,0 +1,102 @@
+using MagnaFlow.MfCockpit.Chat;
+using MagnaFlow.MfCockpit.Config;
+
+namespace MagnaFlow.MfCockpit.Tests;
+
+/// <summary>The chat's argv with and without a `chat` profile
+/// (docs/specs/cockpit/chat.md "Read-only by construction").</summary>
+public class ClaudeChatRunnerTests : IDisposable
+{
+    private readonly TempProject _project = new();
+    private readonly FakeProcessRunner _processes = new();
+
+    public void Dispose() => _project.Dispose();
+
+    private static readonly string[] Fixed = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "plan"];
+
+    private static readonly string[] ReadFlags =
+        ["--restricted", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--permission-prompts", "none"];
+
+    private Task<ChatRunResult> RunAsync(string? resume = null) =>
+        new ClaudeChatRunner(_processes, new ChatConfig { Args = ["--model", "machine"] })
+            .RunAsync(_project.Root, "hi", resume, _ => { });
+
+    [Fact]
+    public async Task Without_a_chat_profile_the_machine_args_are_used_as_before()
+    {
+        _project.WriteFile(".magnaflow/config.yml", "build:\n  command: b\nagent:\n  profiles:\n    gate:\n      access: read\n");
+
+        await RunAsync("abc");
+
+        Assert.Equal([.. Fixed, "--resume", "abc", "--model", "machine"], _processes.Calls.Single().Arguments);
+    }
+
+    [Fact]
+    public async Task Without_a_config_file_or_with_broken_yaml_nothing_changes()
+    {
+        await RunAsync();
+        _project.WriteFile(".magnaflow/config.yml", "agent: [unclosed");
+        await RunAsync();
+
+        Assert.All(_processes.Calls, c => Assert.Equal([.. Fixed, "--model", "machine"], c.Arguments));
+    }
+
+    [Fact]
+    public async Task A_chat_profile_replaces_the_machine_args_with_the_read_flags()
+    {
+        _project.WriteFile("docs/agents/chat.md", "Be brief.");
+        _project.WriteFile(".magnaflow/config.yml", """
+            agent:
+              args: ["--permission-mode", "bypassPermissions"]
+              profiles:
+                chat:
+                  access: read
+                  instructions: docs/agents/chat.md
+                  commands: ["magnaboard"]
+                  args: ["--model", "sonnet"]
+            """);
+
+        await RunAsync("abc");
+
+        Assert.Equal(
+            [.. Fixed, "--resume", "abc", "--model", "sonnet",
+             "--append-system-prompt-file", Path.GetFullPath(Path.Combine(_project.Root, "docs/agents/chat.md")),
+             .. ReadFlags],
+            _processes.Calls.Single().Arguments);
+    }
+
+    [Fact]
+    public async Task A_write_chat_profile_still_runs_read_only_without_its_args()
+    {
+        _project.WriteFile(".magnaflow/config.yml",
+            "agent:\n  profiles:\n    chat:\n      access: write\n      args: [\"--add-dir\", \"/tmp\"]\n");
+
+        await RunAsync();
+
+        Assert.Equal([.. Fixed, .. ReadFlags], _processes.Calls.Single().Arguments);
+    }
+
+    [Fact]
+    public async Task An_invalid_chat_profile_starts_no_agent()
+    {
+        _project.WriteFile(".magnaflow/config.yml",
+            "agent:\n  profiles:\n    chat:\n      access: read\n      args: [\"--permission-mode\", \"bypassPermissions\"]\n");
+
+        var result = await RunAsync("abc");
+
+        Assert.Empty(_processes.Calls);
+        Assert.Null(result.FinalText);
+        Assert.Contains("agent.profiles.chat.args: '--permission-mode' is not allowed", result.ConfigError);
+    }
+
+    [Fact]
+    public async Task Profiles_that_are_not_a_mapping_start_no_agent()
+    {
+        _project.WriteFile(".magnaflow/config.yml", "agent:\n  profiles: [chat]\n");
+
+        var result = await RunAsync();
+
+        Assert.Empty(_processes.Calls);
+        Assert.Contains("agent.profiles must be a mapping", result.ConfigError);
+    }
+}

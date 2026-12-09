@@ -36,6 +36,11 @@ actions:
     prompt: |
       Run git pull --rebase. Resolve every conflict, build and test,
       finish the rebase and git push.
+  screen-board:
+    every_minutes: 15
+    profile: gate                    # optional, prompt only: an agent profile
+    prompt: |
+      Judge every new board item and comment on it.
 ```
 
 - A name matches `[a-z0-9][a-z0-9-]*`; it is used in file names.
@@ -51,11 +56,23 @@ actions:
   as argv. It needs `every_minutes`, `at` or `cron`, because only a
   scheduled run evaluates it, see [Condition](#condition). `condition_args`
   without `condition` is invalid, and so is an empty `condition`.
+- `profile` (optional, `prompt` only) names an
+  [agent profile](agent-profiles.md) from `agent.profiles` in
+  `config.yml`. The agent then runs under that profile's flags instead
+  of `agent.args`: a `read` profile cannot write and reads nothing
+  outside the project. Without `profile` the prompt runs as before, with
+  the builder's rights. `profile` on a `script` action is invalid, and so
+  is an empty one or a name that is not a valid profile. The timeout is
+  the action's own `timeout_minutes` when written, else the profile's,
+  else 30.
 - Validation is per action. An action that breaks a rule above is
   invalid on its own: mf-watch skips it, `mf-worker action` refuses
   that name with exit 2, and the cockpit shows its error in its row.
   The other actions are not affected. Only a file that does not parse
   as YAML, or has no `actions:` section, invalidates every action.
+  One exception: mf-watch never reads `config.yml`, so it cannot tell
+  that a `profile` does not exist. It still starts that action, and
+  `mf-worker action` refuses it with exit 2 each time.
 - `.magnaflow/*` is gitignored, so a project that uses actions needs
   `!.magnaflow/actions.yml` in its `.gitignore`. A new project from the
   cockpit gets the line. Without it the file works on one machine and
@@ -181,7 +198,10 @@ by the agent belong in the lane: a script action writes a cmd file
 (`status: ready`, optionally with `branch:` so that a human merges an
 automatic fix) and commits it, and the next poll dispatches it. A
 `prompt` action is meant for work that is not a cmd, such as resolving
-a rebase conflict or triage that writes nothing to the tree.
+a rebase conflict or triage that writes nothing to the tree. A prompt
+action that reads text from outside the team (board items, user
+feedback) gets a `read` [profile](agent-profiles.md), so that text
+cannot make it do what the builder can.
 
 ## Files
 
@@ -214,4 +234,4 @@ whose subject starts with none of the given prefixes, so an action's own
 commits and bookkeeping do not count as work.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Actions/, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/ActionCommand.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Actions/, tools/mf-watch/src/MagnaFlow.MfWatch/Watch/WatchLoop.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Actions/, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/ActionsEndpoints.cs
-Why: decisions/0019-actions-run-by-watch.md
+Why: decisions/0019-actions-run-by-watch.md, decisions/0025-agent-profiles-per-project.md

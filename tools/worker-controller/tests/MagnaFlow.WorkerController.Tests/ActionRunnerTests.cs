@@ -226,6 +226,78 @@ public class ActionRunnerTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(20), seen.CommandTimeout);
     }
 
+    private const string ProfileConfig = """
+        build:
+          command: b
+        agent:
+          args: ["--permission-mode", "bypassPermissions"]
+          profiles:
+            gate:
+              access: read
+              commands: ["magnaboard"]
+              timeout_minutes: 4
+        """;
+
+    private async Task<(int Exit, Config.ProjectConfig? Seen)> RunAskAsync(string actionYaml, string config = ProfileConfig)
+    {
+        _project.WriteFile(".magnaflow/actions.yml", "actions:\n  ask:\n    prompt: Judge the item.\n" + actionYaml);
+        _project.WriteFile(".magnaflow/config.yml", config);
+        Config.ProjectConfig? seen = null;
+        var runner = new ActionRunner(_git, _processes, c => { seen = c; return _agent; }, _project.Root, _output.Add, _errors.Add, () => _now, isWindows: false);
+        return (await runner.RunAsync("ask", "manual"), seen);
+    }
+
+    [Fact]
+    public async Task A_prompt_action_with_a_profile_runs_under_its_argv_and_timeout()
+    {
+        var (exit, seen) = await RunAskAsync("    profile: gate\n");
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.Equal(
+            ["--restricted", "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob,Bash",
+             "--allowedTools", "Bash(magnaboard *)", "--strict-mcp-config", "--permission-prompts", "none"],
+            seen!.AgentArgs);
+        Assert.Equal(TimeSpan.FromMinutes(4), seen.AgentTimeout);
+        Assert.Equal(["Judge the item."], _agent.Prompts);
+    }
+
+    [Fact]
+    public async Task The_actions_own_timeout_wins_over_the_profiles()
+    {
+        var (_, seen) = await RunAskAsync("    profile: gate\n    timeout_minutes: 9\n");
+
+        Assert.Equal(TimeSpan.FromMinutes(9), seen!.AgentTimeout);
+    }
+
+    [Fact]
+    public async Task A_prompt_action_without_a_profile_keeps_the_agent_args()
+    {
+        var (_, seen) = await RunAskAsync("");
+
+        Assert.Equal(["--permission-mode", "bypassPermissions"], seen!.AgentArgs);
+        Assert.Equal(TimeSpan.FromMinutes(ActionsFile.DefaultTimeoutMinutes), seen.AgentTimeout);
+    }
+
+    [Fact]
+    public async Task An_unknown_profile_is_a_usage_error_and_runs_nothing()
+    {
+        var (exit, seen) = await RunAskAsync("    profile: nope\n");
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Null(seen);
+        Assert.Contains("action 'ask': profile 'nope' is not a profile in agent.profiles", _errors.Single());
+        Assert.Empty(_agent.Prompts);
+    }
+
+    [Fact]
+    public async Task An_invalid_profile_in_config_is_a_usage_error()
+    {
+        var (exit, _) = await RunAskAsync("    profile: gate\n", "build:\n  command: b\nagent:\n  profiles:\n    gate:\n      access: nope\n");
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("agent.profiles.gate.access must be read or write", _errors.Single());
+    }
+
     [Fact]
     public async Task A_prompt_action_needs_a_valid_config()
     {

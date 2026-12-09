@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MagnaFlow.MfCockpit.Agents;
 using MagnaFlow.MfCockpit.Config;
 using MagnaFlow.MfCockpit.Infrastructure;
 
@@ -6,10 +7,11 @@ namespace MagnaFlow.MfCockpit.Chat;
 
 /// <summary>
 /// Drives `claude -p --output-format stream-json --verbose --permission-mode plan`, mirroring
-/// MagnaFlow.WorkerController.Agents.ClaudeCodeRunner's stream-json harvesting. Read-only by
-/// construction (ontwerp-v0.1.md "The chat"): `--permission-mode plan` is always first in argv and
-/// is never something chat.args in config can remove — config.Chat.Args can only append, i.e.
-/// narrow further, never widen.
+/// MagnaFlow.WorkerController.Agents.ClaudeCodeRunner's stream-json harvesting.
+/// A project with a `chat` profile in its config.yml (docs/specs/concepts/agent-profiles.md) runs
+/// under that profile's read flags, a real boundary; cockpit.chat.args is then not used. Without
+/// one the chat is as before: plan mode plus cockpit.chat.args. A `chat` profile that is written
+/// but invalid starts no agent at all, so a typo never widens the chat.
 /// </summary>
 public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig config) : IChatRunner
 {
@@ -26,7 +28,24 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
             args.Add("--resume");
             args.Add(resumeSessionId);
         }
-        args.AddRange(config.Args);
+        var timeout = config.Timeout;
+        var read = ProjectConfigReader.ReadAgentProfiles(projectRoot);
+        var profile = read.Profiles.FirstOrDefault(p => p.Name == "chat");
+        if (profile is not null)
+        {
+            args.AddRange(AgentProfiles.Argv(profile, [], projectRoot, chat: true));
+            if (profile.TimeoutMinutes is { } minutes)
+                timeout = TimeSpan.FromMinutes(minutes);
+        }
+        else if (read.ChatWritten)
+        {
+            var problems = read.Invalid.Where(p => p.StartsWith("agent.profiles.chat", StringComparison.Ordinal)
+                || p.StartsWith("agent.profiles ", StringComparison.Ordinal)).ToList();
+            return new ChatRunResult(2, resumeSessionId, null, false,
+                $"The chat did not run: .magnaflow/config.yml has an invalid chat profile: {string.Join("; ", problems)}");
+        }
+        else
+            args.AddRange(config.Args);
 
         string? sessionId = resumeSessionId;
         string? finalText = null;
@@ -38,7 +57,7 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
         }
 
         var result = await processRunner.RunExecutableAsync(
-            config.Command, args, projectRoot, OnLine, config.Timeout, standardInput: message, cancellationToken);
+            config.Command, args, projectRoot, OnLine, timeout, standardInput: message, cancellationToken);
 
         return new ChatRunResult(result.ExitCode, sessionId, finalText, result.TimedOut);
     }

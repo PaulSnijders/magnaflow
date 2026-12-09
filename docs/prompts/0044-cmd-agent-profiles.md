@@ -1,13 +1,13 @@
 ---
 title: "Agent profiles: what each agent of a project may read and write"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/machine-config.md
   - docs/specs/concepts/actions.md
   - docs/specs/worker/action.md
   - docs/specs/cockpit/chat.md
-attempts: 0
+attempts: 1
 ---
 
 ## Context

@@ -126,6 +126,25 @@ public class ActionsFileTests
     }
 
     [Fact]
+    public void A_prompt_action_may_name_a_profile()
+    {
+        var result = Parse("actions:\n  gate:\n    prompt: Judge.\n    profile: gate\n  plain:\n    prompt: x\n    timeout_minutes: 4\n");
+
+        Assert.Empty(result.Invalid);
+        Assert.Equal(("gate", false), (result.Actions![0].Profile, result.Actions[0].TimeoutWritten));
+        Assert.Equal((null, true), (result.Actions[1].Profile, result.Actions[1].TimeoutWritten));
+    }
+
+    [Fact]
+    public void A_profile_on_a_script_action_or_an_empty_one_is_invalid()
+    {
+        var result = Parse("actions:\n  a:\n    script: x\n    profile: gate\n  b:\n    prompt: x\n    profile: \"\"\n");
+
+        Assert.Equal(["profile is only for a prompt action"], result.Invalid["a"]);
+        Assert.Equal(["profile must name a profile"], result.Invalid["b"]);
+    }
+
+    [Fact]
     public void A_missing_file_is_an_error()
     {
         using var project = new TempProject();

@@ -122,6 +122,9 @@ defaults:
 agent:
   command: claude
   args: []
+  profiles:                    # optional, see agent-profiles.md
+    chat:
+      access: read
 run:
   command: mf-run              # how the worker invokes mf-run
   services: [...]              # mf-run's service list
@@ -133,6 +136,7 @@ run:
 | `test` | optional; only an absent key means no test gate. A `test:` key that is present in any form (`commands: []`, a blank `command`, a bare `test:`, `test: null`, `test: {}`) follows the `build` rule and is malformed with the same "missing required field(s)" message | ignored | summary card |
 | `defaults` | `max_attempts`, `command_timeout_minutes`, `agent_timeout_minutes` (at least 1, else malformed: "invalid value") | ignored | `max_attempts` in summary |
 | `agent` | `command`, `args` | ignored | ignored |
+| `agent.profiles` | validated as a whole, an invalid profile makes the file malformed ("invalid value", naming `agent.profiles.<name>.<key>`); used by a prompt action with `profile:` | ignored | the `chat` profile for the chat; profile names for the Actions card |
 | `run.command` | the mf-run executable | ignored | ignored |
 | `run.services` | only "any services?": decides whether mf-run is spawned at all | full list, validated, see [mf-run](../run/mf-run.md#config) | service names for the Run card |
 
@@ -174,6 +178,15 @@ test:
   mapping entry is a YAML error there (exit 2 on every run). Roll the
   worker out before committing the first mapping.
 
+### Agent profiles
+
+`agent.profiles` is a mapping of named profiles that say what an agent
+may do: `access` (`read` or `write`), and optionally `instructions`,
+`commands`, `args` and `timeout_minutes`. The keys, what MagnaFlow turns
+them into and what that guarantees are in
+[agent profiles](agent-profiles.md). The worker's own run never uses a
+profile.
+
 - A missing file is fatal for mf-worker. It means "no services" for
   mf-run and "no Run card" for the cockpit.
 - Unknown top-level keys are ignored by every reader. The cockpit's
@@ -188,5 +201,5 @@ test:
 
 DRAFT: generated from code, not human-reviewed.
 
-Code: tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs
-Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md
+Code: tools/worker-controller/src/MagnaFlow.WorkerController/Agents/AgentProfiles.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Agents/AgentProfiles.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs
+Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md

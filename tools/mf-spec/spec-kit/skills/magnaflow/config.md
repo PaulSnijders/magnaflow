@@ -20,6 +20,7 @@ defaults:
 agent:
   command: claude                   # optional, default claude
   args: ["--permission-mode", "bypassPermissions"]
+  profiles: {...}                   # optional, below
 run:
   services: [...]                   # optional, below
   stable: {...}                     # optional, below
@@ -102,6 +103,55 @@ non-interactively, so nobody can answer a permission prompt. With
 Claude Code's default mode every edit is refused and the agent
 implements nothing. Set `args` to a permission mode that lets it work,
 for example `["--permission-mode", "bypassPermissions"]`.
+
+## `agent.profiles`
+
+Named profiles that say what one agent may do. Use one for every agent
+that reads text written by people outside the team (a chat inside the
+app, an agent that judges board items): such text must not be able to
+make the agent do what the builder can. Without the section nothing
+changes.
+
+```yaml
+agent:
+  args: ["--permission-mode", "bypassPermissions"]   # the builder
+  profiles:
+    chat:                               # the cockpit chat uses this name
+      access: read                      # read | write, required
+      instructions: docs/agents/chat.md # optional: appended to the system prompt
+      args: ["--model", "sonnet"]       # optional
+      timeout_minutes: 5                # optional
+    gate:
+      access: read
+      commands: ["magnaboard"]          # optional: shell commands it may run
+```
+
+- **`access: read`**: the agent has only Read, Grep and Glob. It cannot
+  write a file, has no shell except `commands`, and every read outside
+  the project root is refused by Claude Code itself, not by the agent's
+  good behaviour. MagnaFlow writes the flags; never put
+  `--permission-mode`, `--tools` or `--allowedTools` in a read profile's
+  `args`. Only `--model`, `--effort`, `--fallback-model`,
+  `--max-budget-usd`, `--disallowedTools` and `--append-system-prompt`
+  are accepted there.
+- **`access: write`**: `agent.args` plus the profile's `args` and
+  `instructions`. The builder with other instructions, no limit.
+- **`commands`** (read only): bare command names, no path and no
+  arguments. The name is enforced; what the command does with its
+  arguments is not (`magnaboard attach ../other/file` runs). Name only
+  commands that are safe with any arguments. Commands do not work in
+  the chat.
+- **Where a profile is used**: the profile named `chat` replaces the
+  machine's `cockpit.chat.args` for this project's cockpit chat. Any
+  profile can be given to a prompt action with `profile: <name>` in
+  `actions.yml`. The worker's own run of a cmd never uses a profile.
+- **Errors**: an invalid profile (unknown key, missing `instructions`
+  file, a flag that is not accepted) makes `config.yml` malformed for
+  the worker (exit 2, naming `agent.profiles.<name>.<key>`), and the
+  chat refuses to run with an invalid `chat` profile.
+- **Limits**: everything inside the project directory is readable,
+  including `.env` and `.magnaflow/`. The builder has no read boundary.
+  Needs Claude Code 2.1.248 or later.
 
 ## `run.services`
 

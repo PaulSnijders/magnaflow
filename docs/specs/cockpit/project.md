@@ -145,7 +145,8 @@ Shown only when the project has `.magnaflow/actions.yml`. It sits below
 the Watcher card. See [actions](../concepts/actions.md). One row per
 action, in file order: name, `description`, the schedule (`every N min`,
 `daily HH:mm`, `cron <expr>` as written, or `manual`, followed by `· if <condition>` when the action
-has one), the last run (`run_at`, trigger, result, duration), a newer
+has one and `· profile <name>` when it runs under an
+[agent profile](../concepts/agent-profiles.md)), the last run (`run_at`, trigger, result, duration), a newer
 refusal if there is one, and a newer skip if there is one:
 `skipped <skipped_at>: condition` muted, a `condition error (…)` styled
 like a failed result. Each row has **Run** and

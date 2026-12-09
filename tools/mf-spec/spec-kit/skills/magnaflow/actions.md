@@ -21,6 +21,12 @@ never overlaps a worker run.
    `[a-z0-9][a-z0-9-]*`. Give exactly one of `script` and `prompt`.
    `description`, `args` (a list, passed as argv) and `timeout_minutes`
    (default 30) are optional, and so is a `condition` (step 4).
+   A `prompt` that reads text from outside the team (board items, user
+   feedback) gets `profile: <name>`: it then runs under that agent
+   profile from `agent.profiles` in `config.yml` (see
+   [config.md](config.md)) and not with the builder's rights. `profile`
+   on a script, or a name that is not a profile, makes the action
+   invalid.
 3. **For a script**, write both a `.cmd` and a `.sh` with the same base
    name, and name it in `actions.yml` without an extension. It runs in
    the project root and resolves per OS. Commit the `.sh` executable:
@@ -85,6 +91,18 @@ A prompt:
       If a conflict is not clearly resolvable, or the build or tests fail
       after resolving, stop: run `git rebase --abort`, leave the tree clean,
       and explain what conflicted and why you stopped.
+```
+
+A prompt under a read-only profile that may run one command:
+
+```yaml
+  screen-board:
+    description: Judge new board items
+    every_minutes: 15
+    profile: gate
+    prompt: |
+      Run `magnaboard list --new`. For each item, read the specs it
+      touches and comment with `magnaboard edit`.
 ```
 
 A nightly prompt that only runs after a day of work, through the

@@ -1,3 +1,4 @@
+using MagnaFlow.WorkerController.Agents;
 using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -29,6 +30,10 @@ public sealed class ProjectConfig
     public string AgentCommand { get; init; } = "claude";
     public IReadOnlyList<string> AgentArgs { get; init; } = [];
 
+    /// <summary>`agent.profiles`, validated (docs/specs/concepts/agent-profiles.md). Only a prompt
+    /// action with `profile:` uses one; the worker's own run stays on AgentArgs.</summary>
+    public IReadOnlyList<AgentProfile> Profiles { get; init; } = [];
+
     /// <summary>Substitutable the same way as AgentCommand (ontwerp-v0.1.md "Worker integration").
     /// Only ever invoked when HasRunServices is true — a project with no `run:` block never spawns
     /// mf-run at all, so this default is inert for every project that doesn't opt in.</summary>
@@ -47,7 +52,11 @@ public sealed class ProjectConfig
 
     /// <summary>The same config with another agent timeout: an action runs its prompt under its own
     /// timeout_minutes, not the project's agent timeout. Build/test limits are untouched.</summary>
-    public ProjectConfig WithAgentTimeout(TimeSpan timeout) => new()
+    public ProjectConfig WithAgentTimeout(TimeSpan timeout) => WithAgent(timeout, AgentArgs);
+
+    /// <summary>The same config with another agent timeout and argv: an action that runs under a
+    /// profile.</summary>
+    public ProjectConfig WithAgent(TimeSpan timeout, IReadOnlyList<string> agentArgs) => new()
     {
         BuildCommands = BuildCommands,
         TestCommands = TestCommands,
@@ -55,7 +64,8 @@ public sealed class ProjectConfig
         CommandTimeout = CommandTimeout,
         AgentTimeout = timeout,
         AgentCommand = AgentCommand,
-        AgentArgs = AgentArgs,
+        AgentArgs = agentArgs,
+        Profiles = Profiles,
         RunCommand = RunCommand,
         HasRunServices = HasRunServices,
         HasRunStable = HasRunStable,
@@ -95,6 +105,7 @@ public sealed class ProjectConfig
         var testCommands = hasTestKey ? ResolveCommands(dto.Test, "test", problems, invalid) : [];
         if (problems.Count > 0)
             return (null, $"{path} is missing required field(s): {string.Join(", ", problems)}");
+        var profiles = AgentProfiles.Parse(dto.Agent?.Profiles, projectRoot, invalid);
         if (invalid.Count > 0)
             return (null, $"{path} has an invalid value: {string.Join("; ", invalid)}");
 
@@ -112,6 +123,7 @@ public sealed class ProjectConfig
             AgentTimeout = TimeSpan.FromMinutes(agentTimeoutMinutes),
             AgentCommand = string.IsNullOrWhiteSpace(dto.Agent?.Command) ? "claude" : dto.Agent.Command.Trim(),
             AgentArgs = dto.Agent?.Args ?? [],
+            Profiles = profiles,
             RunCommand = string.IsNullOrWhiteSpace(dto.Run?.Command) ? "mf-run" : dto.Run.Command.Trim(),
             HasRunServices = dto.Run?.Services is { Count: > 0 },
             HasRunStable = dto.Run?.Stable is not null,
@@ -249,6 +261,8 @@ public sealed class ProjectConfig
     {
         public string? Command { get; set; }
         public List<string>? Args { get; set; }
+        /// <summary>Untyped: AgentProfiles.Parse validates it key by key.</summary>
+        public object? Profiles { get; set; }
     }
 
     /// <summary>Only `command`, the presence/count of `services` and the presence of `stable` matter

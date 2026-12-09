@@ -54,6 +54,33 @@ public class ActionsApiIntegrationTests : IDisposable
         """;
 
     [Fact]
+    public async Task A_profile_shows_after_the_schedule_and_a_wrong_one_is_the_rows_error()
+    {
+        _project.WriteFile(".magnaflow/config.yml", "agent:\n  profiles:\n    gate:\n      access: read\n      commands: [magnaboard]\n");
+        WriteActions("""
+            actions:
+              gate:
+                prompt: Judge.
+                every_minutes: 10
+                profile: gate
+              lost:
+                prompt: Judge.
+                profile: nope
+              script:
+                script: tools/x
+                profile: gate
+            """);
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+
+        var dto = await client.GetFromJsonAsync<ActionsDto>("/api/projects/proj/actions");
+
+        Assert.Equal(("every 10 min · profile gate", null), (dto!.Actions[0].Schedule, dto.Actions[0].Error));
+        Assert.Equal("profile 'nope' is not a profile in agent.profiles of .magnaflow/config.yml", dto.Actions[1].Error);
+        Assert.Equal("profile is only for a prompt action", dto.Actions[2].Error);
+    }
+
+    [Fact]
     public async Task Without_actions_yml_the_list_says_so()
     {
         using var factory = Factory();

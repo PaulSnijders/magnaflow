@@ -30,6 +30,22 @@ public class ChatTurnTests
         Assert.NotNull(parsed.Error);
     }
 
+    [Fact]
+    public async Task A_config_error_is_not_taken_for_a_lost_session()
+    {
+        var runner = new ScriptedRunner(new ChatRunResult(2, "s1", null, false, "invalid chat profile"));
+        var chat = new ChatStore(new FakeClock(), new FakeCockpitLog()).New("abc", "t");
+        chat.SessionId = "s1";
+        var notices = new List<string>();
+
+        var result = await ChatTurn.RunWithResumeFallbackAsync(runner, "/p", "hi", chat, notices.Add, _ => { }, CancellationToken.None);
+
+        Assert.Equal("invalid chat profile", result.ConfigError);
+        Assert.Single(runner.ResumeIds);
+        Assert.Empty(notices);
+        Assert.Equal("s1", chat.SessionId);
+    }
+
     private sealed class ScriptedRunner(params ChatRunResult[] results) : IChatRunner
     {
         private int _next;

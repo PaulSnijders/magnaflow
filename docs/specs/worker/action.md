@@ -28,7 +28,10 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    Another action's invalid definition does not matter
    ([validation is per action](../concepts/actions.md#the-file)).
 2. For a `prompt` action, load `.magnaflow/config.yml` as `run` does, and
-   check that the agent is available. A `script` action does not need
+   check that the agent is available. With `profile:` the agent gets
+   that [profile](../concepts/agent-profiles.md)'s argv in place of
+   `agent.args`; a profile that is not in `agent.profiles` gives exit 2,
+   naming the action and the profile. A `script` action does not need
    `config.yml`, but its script must resolve; a script that is not found
    gives exit 2, listing the paths tried.
 3. Guards: a `running` command in the lane, or a dirty tree, refuses with
@@ -47,7 +50,8 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    any other exit, a timeout or a condition that does not resolve is
    `skipped: condition error (exit N|timeout|not found)` and exit
    code 1. No `started` line in either case.
-5. Run with `timeout_minutes`: the script in the project root through
+5. Run with `timeout_minutes` (for a prompt with a profile: the
+   action's own when written, else the profile's): the script in the project root through
    the process seam, or the prompt through `IAgentRunner`, without a
    resume. Stdout first gets `action <name> (<trigger>): started`.
    Output is appended to the action log as it arrives, and a script's
@@ -64,7 +68,7 @@ Subset of [design](../concepts/design.md#shared-conventions):
 |---|---|
 | 0 | ran, result `ok`; or skipped by its condition (`skipped: condition`) |
 | 1 | ran, result `failed` or `timeout`; or a condition error (`skipped: condition error (…)`) |
-| 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action |
+| 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action, unknown `profile` |
 | 3 | refused, nothing ran: a command is `running`, or the tree is dirty |
 | 4 | git or agent unavailable |
 

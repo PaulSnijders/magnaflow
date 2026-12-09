@@ -66,5 +66,5 @@ Never commit or hand-edit the machine-local files. Read them to answer
 
 | Read | When |
 |---|---|
-| [config.md](config.md) | editing `.magnaflow/config.yml`: build/test commands, agent, `run.services`, `run.stable` |
+| [config.md](config.md) | editing `.magnaflow/config.yml`: build/test commands, agent, agent profiles, `run.services`, `run.stable` |
 | [actions.md](actions.md) | creating, changing or debugging an action in `.magnaflow/actions.yml` |
