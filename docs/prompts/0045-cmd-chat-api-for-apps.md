@@ -1,6 +1,6 @@
 ---
 title: "Chat API for apps: profile, readable stream frames and a replayed history"
-status: draft
+status: ready
 created: 2026-12-09
 resume: 0044-agent-profiles
 specs:
@@ -29,8 +29,16 @@ caller:
   session, a resume that fails), the fresh session knows nothing of the
   conversation. The app has the messages and could hand them over.
 
-Read `docs/specs/cockpit/chat.md` first; everything there stays true.
-All changes are additive.
+Read `docs/specs/cockpit/chat.md` and
+`docs/specs/concepts/agent-profiles.md` (0044) first; everything there
+stays true. All changes are additive.
+
+One consequence of 0044 to keep in mind: the chat runs a profile in
+plan mode **without a shell**, so a profile's `commands` do not work in
+the chat. A chat cannot call `magnaboard` or any other tool of the
+project. What the agent should know from outside the repo (a board
+item, the page the user is on) is text the calling app puts in the
+message. Do not add a shell to the chat for this.
 
 ## Task
 
