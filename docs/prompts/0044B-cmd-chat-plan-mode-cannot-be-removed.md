@@ -1,6 +1,6 @@
 ---
 title: "Chat: cockpit.chat.args can no longer remove plan mode"
-status: draft
+status: ready
 created: 2026-12-09
 specs:
   - docs/specs/cockpit/chat.md
