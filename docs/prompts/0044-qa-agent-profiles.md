@@ -22,4 +22,4 @@ Are settings enough for the read-only profiles, so that I implement
     (B) go ahead without `commands`; or (C) settings are not enough,
     stop here and do the OS user first.
 
-**Answer**:
+**Answer**: (A) Go ahead as recommended, `commands` included. The argument caveat (`magnaboard attach <path outside the project>`) is acceptable until the OS user per project exists; write it into agent-profiles.md. The OS user per project is for later, as its own cmd.

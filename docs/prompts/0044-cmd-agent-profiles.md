@@ -1,6 +1,6 @@
 ---
 title: "Agent profiles: what each agent of a project may read and write"
-status: questions
+status: ready
 created: 2026-12-09
 specs:
   - docs/specs/concepts/machine-config.md
