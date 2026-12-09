@@ -1,6 +1,6 @@
 ---
 title: "Actions that do not touch the tree may run during a worker run"
-status: draft
+status: ready
 created: 2026-12-09
 specs:
   - docs/specs/concepts/actions.md
