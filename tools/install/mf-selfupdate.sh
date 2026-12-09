@@ -9,6 +9,9 @@
 #   skipped: no tools/ change ...      the new commits touch docs only
 #   skipped: install of X failed ...   this HEAD failed before; wait for a new commit
 #   skipped: <cmd> is running          a worker is busy in a watched project or the repo
+#   skipped: a command started while publishing
+#                                      install.sh --unless-running saw one after its
+#                                      publish and stopped nothing; the next tick retries
 #   installed: old..new                install.sh succeeded
 #   failed: ...                        install.sh failed (it left everything running)
 #
@@ -20,25 +23,35 @@
 #
 # Usage:
 #   mf-selfupdate.sh --repo <repo-root> --install-dir <dir> --config <path>
+#   mf-selfupdate.sh --check-running --repo <repo-root>
+#
+# --check-running is only the running-command check (decision 5), for
+# `install.sh --unless-running` to repeat right before it stops the daemons:
+# it prints the first running cmd file and exits 0, or prints nothing and
+# exits 1. It logs nothing and takes no decision.
 #
 # MF_SELFUPDATE_PROJECTS (newline-separated paths) replaces the lookup of the
-# running mf-watch@ instances — for testing against fake projects.
+# running mf-watch@ instances — for testing against fake projects. It does so
+# in both modes.
 set -uo pipefail
 
 repo_root=""
 install_dir=""
 machine_config=""
+check_running=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --repo) repo_root="$2"; shift 2 ;;
         --install-dir) install_dir="$2"; shift 2 ;;
         --config) machine_config="$2"; shift 2 ;;
+        --check-running) check_running=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
-if [[ -z "$repo_root" || -z "$install_dir" || -z "$machine_config" ]]; then
+if [[ -z "$repo_root" ]] || [[ "$check_running" -eq 0 && ( -z "$install_dir" || -z "$machine_config" ) ]]; then
     echo "usage: $(basename "$0") --repo <repo-root> --install-dir <dir> --config <path>" >&2
+    echo "       $(basename "$0") --check-running --repo <repo-root>" >&2
     exit 2
 fi
 
@@ -105,6 +118,23 @@ watched_projects() {
         done
 }
 
+# first_running_cmd is the whole check: the first running cmd file in any
+# watched project or in the repo itself. The tick (decision 5) and
+# --check-running (install.sh, after its publish) both use it.
+first_running_cmd() {
+    local project
+    while IFS= read -r project; do
+        [[ -n "$project" ]] || continue
+        running_cmd "$project" && return 0
+    done < <(watched_projects; echo "$repo_root")
+    return 1
+}
+
+if [[ "$check_running" -eq 1 ]]; then
+    first_running_cmd
+    exit $?
+fi
+
 # --- decisions ---------------------------------------------------------------
 if [[ ! -s "$commit_file" ]]; then
     log "skipped: no installed-commit in $install_dir (run install.sh once)"
@@ -134,21 +164,23 @@ if [[ -s "$failed_file" && "$(tr -d '[:space:]' < "$failed_file")" == "$head" ]]
     exit 0
 fi
 
-while IFS= read -r project; do
-    [[ -n "$project" ]] || continue
-    if cmd="$(running_cmd "$project")"; then
-        log "skipped: $cmd is running"
-        exit 0
-    fi
-done < <(watched_projects; echo "$repo_root")
+if cmd="$(first_running_cmd)"; then
+    log "skipped: $cmd is running"
+    exit 0
+fi
 
 # --- install -------------------------------------------------------------------
 # install.sh's own output goes to the journal; the log file gets the verdict.
-"$repo_root/tools/install/install.sh" --self-update --install-dir "$install_dir" --config "$machine_config"
+# --unless-running makes install.sh repeat the check above after its publish
+# (a minute or more, in which a watcher may dispatch a command): it then stops
+# nothing and exits 3, which is a skip, not a failed install.
+"$repo_root/tools/install/install.sh" --self-update --unless-running --install-dir "$install_dir" --config "$machine_config"
 rc=$?
 if [[ "$rc" -eq 0 ]]; then
     rm -f "$failed_file"
     log "installed: $(short "$installed")..$(short "$head")"
+elif [[ "$rc" -eq 3 ]]; then
+    log "skipped: a command started while publishing"
 else
     echo "$head" > "$failed_file"
     log "failed: install.sh exited $rc for $(short "$installed")..$(short "$head") (see journalctl --user -u mf-selfupdate)"

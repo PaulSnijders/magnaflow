@@ -58,7 +58,13 @@ No sudo anywhere — user-level install only.
   `mf-selfupdate.timer`. Every 5 minutes it re-runs the install when the
   repo's `HEAD` has a new commit that changed `tools/` and no command is
   `running` in any watched project (or this repo). It never fetches; the
-  watcher's `git_sync` pulls. A failed install is retried only after the next
+  watcher's `git_sync` pulls. The running check is made twice: the tick
+  calls `install.sh --unless-running`, which checks again after the publish
+  (a minute or more), right before it stops the first daemon. A command that
+  started meanwhile ends that install with nothing stopped (exit 3, logged as
+  `skipped: a command started while publishing`) and the next tick tries
+  again. A manual `install.sh` without the flag stops the daemons whatever
+  is running. A failed install is retried only after the next
   commit. One line per decision in `~/tools/magnaflow/selfupdate.log` and in
   `journalctl --user -u mf-selfupdate`. Off again:
   `systemctl --user disable --now mf-selfupdate.timer`.

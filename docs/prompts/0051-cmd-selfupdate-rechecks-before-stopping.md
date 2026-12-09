@@ -1,9 +1,10 @@
 ---
 title: "Self-update checks for a running command again right before it stops the watchers"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/machine-install.md
+attempts: 1
 ---
 
 ## Context

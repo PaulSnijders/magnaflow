@@ -167,7 +167,10 @@ running` and exits 3. The tick logs `skipped: a command started while
 publishing` and writes no failed-commit file, so the next tick tries
 again (and skips on check 5, before publishing, for as long as that
 command runs). The check is one piece of code used at both moments,
-not two copies. A manual `install.sh` without the flag stops the
+not two copies: `mf-selfupdate.sh --check-running --repo <root>`, which
+`install.sh` calls from its own directory. A check that cannot be run
+counts as a failed install (exit 1), again with nothing stopped. With
+`--dry-run` the check runs for real, since it only reads. A manual `install.sh` without the flag stops the
 daemons whatever is running, as before. What is left is the moment
 between the second check and the stop, well under a second; a run
 killed there is an interrupted run like any other.

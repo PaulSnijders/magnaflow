@@ -8,6 +8,8 @@
 #      mf-cockpit), while the daemons keep running. A failed publish removes
 #      the staging dir and exits non-zero with nothing stopped or replaced —
 #      unattended (self-update), a broken build must never take MagnaFlow down.
+#      With --unless-running (the self-update), a command that is `running`
+#      by now ends the install here: nothing stopped, staging removed, exit 3.
 #   2. Only then stop the running daemons (systemctl --user, falling back to
 #      pkill on exact process names) — a running daemon keeps its old
 #      code/config in memory, so an update only lands after a restart — and
@@ -26,7 +28,7 @@
 #      restarts on the new version.
 #
 # Usage:
-#   tools/install/install.sh [--install-dir <dir>] [--config <path>] [--self-update] [--dry-run]
+#   tools/install/install.sh [--install-dir <dir>] [--config <path>] [--self-update] [--unless-running] [--dry-run]
 #
 # Requires the .NET 10 SDK (the tools target net10.0) and a user systemd
 # instance (systemctl --user). No sudo — this is a user-level install only.
@@ -39,17 +41,21 @@ repo_root="$(cd "$script_dir/../.." && pwd)"
 install_dir="$HOME/tools/magnaflow"
 machine_config="$script_dir/magnaflow.linux.yml"
 self_update=0
+unless_running=0
 dry_run=0
 
 usage() {
     cat <<EOF
-Usage: $(basename "$0") [--install-dir <dir>] [--config <path>] [--self-update] [--dry-run]
+Usage: $(basename "$0") [--install-dir <dir>] [--config <path>] [--self-update] [--unless-running] [--dry-run]
 
   --install-dir <dir>  Where the published tools land (default: $HOME/tools/magnaflow)
   --config <path>      Source machine config used to seed ~/.config/magnaflow/magnaflow.yml
                         the first time it doesn't exist yet (default: tools/install/magnaflow.linux.yml)
   --self-update        Also install the mf-selfupdate timer: every 5 minutes it re-runs this
                         install when a new commit changed tools/ and no command is running
+  --unless-running     After publishing, check again for a command with status: running (in a
+                        watched project or this repo); if there is one, stop nothing, remove
+                        the staging dir and exit 3. The self-update timer passes this
   --dry-run            Print the actions that would be taken without doing them
   -h, --help           Show this help
 EOF
@@ -60,6 +66,7 @@ while [[ $# -gt 0 ]]; do
         --install-dir) install_dir="$2"; shift 2 ;;
         --config) machine_config="$2"; shift 2 ;;
         --self-update) self_update=1; shift ;;
+        --unless-running) unless_running=1; shift ;;
         --dry-run) dry_run=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -168,6 +175,31 @@ fi
 # A running daemon keeps its old code/config in memory, so an update only
 # lands after a restart. Stopping happens only now that every publish
 # succeeded.
+#
+# --unless-running: publishing took a minute or more, and a watcher may have
+# dispatched a command meanwhile; stopping it now would kill that run. So the
+# running-command check the self-update tick made before calling us is made
+# again here, by the same code (mf-selfupdate.sh --check-running: exit 0 and
+# the cmd file when one runs, exit 1 when none does). The check only reads, so
+# --dry-run runs it for real.
+if [[ "$unless_running" -eq 1 ]]; then
+    check=("$script_dir/mf-selfupdate.sh" --check-running --repo "$repo_root")
+    [[ "$dry_run" -eq 1 ]] && printf '+ %s\n' "${check[*]}"
+    check_rc=0
+    running_cmd_file="$("${check[@]}")" || check_rc=$?
+    if [[ "$check_rc" -eq 0 ]]; then
+        act rm -rf "$staging_dir"
+        echo "skipped: $running_cmd_file is running"
+        exit 3
+    elif [[ "$check_rc" -ne 1 ]]; then
+        # The check itself broke: not knowing is no licence to stop a run.
+        act rm -rf "$staging_dir"
+        echo "error: the running-command check failed (exit $check_rc) — nothing was stopped, the installed tools in $install_dir are untouched" >&2
+        exit 1
+    fi
+    echo "-- no command is running"
+fi
+
 was_cockpit_running=0
 declare -a watch_instances_running=()
 
