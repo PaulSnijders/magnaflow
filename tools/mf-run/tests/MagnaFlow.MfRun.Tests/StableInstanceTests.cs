@@ -185,6 +185,106 @@ public class StableInstanceTests : IDisposable
         Assert.Equal(OldSha, state.Sha);
     }
 
+    // --- run.stable.after_promote (docs/specs/run/mf-run.md#stable-instance, step 7) ---
+
+    private readonly List<FakeProcessSpawner.RunCall> _hookCalls = [];
+
+    /// <summary>An instance with the hook configured; <paramref name="hook"/> scripts its result.</summary>
+    private StableInstance HookInstance(Func<FakeProcessSpawner.RunCall, CommandResult>? hook = null)
+    {
+        var hookPath = _project.WriteFile("hooks/after-promote.sh", "stub");
+        var inner = _spawner.OnRun!;
+        _spawner.OnRun = call =>
+        {
+            if (call.Executable != hookPath)
+                return inner(call);
+            _hookCalls.Add(call);
+            return hook?.Invoke(call) ?? new CommandResult(0, "", false);
+        };
+        return new(_spawner, _clock, Manager(), _project.Root, _config with { AfterPromote = "hooks/after-promote" }, _ => { }, isWindows: false);
+    }
+
+    [Fact]
+    public async Task AfterPromoteRunsWithTheShaOnceTheStateIsReady()
+    {
+        string? stateAtHook = null;
+        var instance = HookInstance(_ =>
+        {
+            stateAtHook = StableState.Read(_project.Root)?.State;
+            return new CommandResult(0, "", false);
+        });
+
+        var exit = await instance.PromoteAsync();
+
+        Assert.Equal(StableInstance.Promoted, exit);
+        var call = Assert.Single(_hookCalls);
+        Assert.Equal([NewSha], call.Arguments);
+        Assert.Equal(_project.Root, call.WorkingDirectory);
+        Assert.Equal(StableInstance.PublishLogPath(_project.Root), call.LogPath);
+        Assert.True(call.AppendLog);
+        Assert.Equal(TimeSpan.FromMinutes(15), call.Timeout);
+        Assert.Equal("ready", stateAtHook);
+        Assert.Null(StableState.Read(_project.Root)!.Message);
+        Assert.False(_spawner.RunCalls.Single(c => c.LogPath is not null && c != call).AppendLog); // publish still truncates
+    }
+
+    [Fact]
+    public async Task AfterPromoteGetsAnEmptyShaWhenGitCannotAnswer()
+    {
+        var instance = HookInstance();
+        var inner = _spawner.OnRun!;
+        _spawner.OnRun = call => call.Executable == "git" ? new CommandResult(128, "", false) : inner(call);
+
+        await instance.PromoteAsync();
+
+        Assert.Equal([""], Assert.Single(_hookCalls).Arguments);
+    }
+
+    [Fact]
+    public async Task AfterPromoteDoesNotRunAfterAFailedPromote()
+    {
+        SeedRunningOldBuild();
+        _publish = _ => new CommandResult(1, "", false);
+
+        var exit = await HookInstance().PromoteAsync();
+
+        Assert.Equal(StableInstance.Failed, exit);
+        Assert.Empty(_hookCalls);
+    }
+
+    [Fact]
+    public async Task FailingAfterPromoteKeepsExitZeroAndReadyAndWritesTheMessage()
+    {
+        var exit = await HookInstance(_ => new CommandResult(4, "", false)).PromoteAsync();
+
+        Assert.Equal(StableInstance.Promoted, exit);
+        var state = StableState.Read(_project.Root)!;
+        Assert.Equal("ready", state.State);
+        Assert.Equal(NewSha, state.Sha);
+        Assert.Equal("after_promote failed (exit 4)", state.Message);
+        Assert.Equal("new", CurrentBuild);
+    }
+
+    [Fact]
+    public async Task AfterPromoteTimeoutWritesTimeout()
+    {
+        var exit = await HookInstance(_ => new CommandResult(-1, "", TimedOut: true)).PromoteAsync();
+
+        Assert.Equal(StableInstance.Promoted, exit);
+        var state = StableState.Read(_project.Root)!;
+        Assert.Equal("ready", state.State);
+        Assert.Equal("after_promote failed (timeout)", state.Message);
+    }
+
+    [Fact]
+    public async Task AfterPromoteThatCannotStartIsAMessageToo()
+    {
+        var exit = await HookInstance(_ => throw new InvalidOperationException("permission denied")).PromoteAsync();
+
+        Assert.Equal(StableInstance.Promoted, exit);
+        Assert.Equal("after_promote failed (could not start: permission denied)", StableState.Read(_project.Root)!.Message);
+    }
+
     [Fact]
     public async Task HeldLockExitsThreeAndChangesNothing()
     {

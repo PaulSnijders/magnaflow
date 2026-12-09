@@ -85,7 +85,7 @@ public sealed class SystemProcessSpawner : IProcessSpawner
         }
     }
 
-    public async Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null)
+    public async Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null, bool appendLog = false)
     {
         var startInfo = new ProcessStartInfo(executable)
         {
@@ -103,7 +103,7 @@ public sealed class SystemProcessSpawner : IProcessSpawner
         if (logPath is not null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(logPath))!);
-            log = new StreamWriter(logPath, append: false, new UTF8Encoding(false)) { AutoFlush = true };
+            log = new StreamWriter(logPath, append: appendLog, new UTF8Encoding(false)) { AutoFlush = true };
         }
 
         var output = new StringBuilder();

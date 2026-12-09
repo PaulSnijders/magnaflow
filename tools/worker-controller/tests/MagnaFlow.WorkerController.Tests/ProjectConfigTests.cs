@@ -219,6 +219,34 @@ public class ProjectConfigTests : IDisposable
     }
 
     [Fact]
+    public void Load_NoHooks_HasNoAfterRunHook()
+    {
+        var (config, _) = LoadYaml("build:\n  command: make\n");
+
+        Assert.Null(config!.AfterRunHook);
+        Assert.Equal(TimeSpan.FromMinutes(5), config.HookTimeout);
+    }
+
+    [Fact]
+    public void Load_Hooks_ReadsAfterRunAndTimeout()
+    {
+        var (config, _) = LoadYaml("build:\n  command: make\nhooks:\n  after_run: scripts/hooks/after-run\n  timeout_minutes: 2\n");
+
+        Assert.Equal("scripts/hooks/after-run", config!.AfterRunHook);
+        Assert.Equal(TimeSpan.FromMinutes(2), config.HookTimeout);
+        Assert.Equal("scripts/hooks/after-run", config.WithAgentTimeout(TimeSpan.FromMinutes(7)).AfterRunHook);
+    }
+
+    [Fact]
+    public void Load_HookTimeoutBelowOne_IsMalformed()
+    {
+        var (config, error) = LoadYaml("build:\n  command: make\nhooks:\n  timeout_minutes: 0\n");
+
+        Assert.Null(config);
+        Assert.Contains("hooks.timeout_minutes", error);
+    }
+
+    [Fact]
     public void WithAgentTimeout_SetsOnlyTheAgentTimeout()
     {
         var (config, _) = LoadYaml("build:\n  command: make\ndefaults:\n  command_timeout_minutes: 20\n");

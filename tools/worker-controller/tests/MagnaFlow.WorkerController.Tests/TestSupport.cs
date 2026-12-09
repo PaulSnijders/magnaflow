@@ -209,6 +209,21 @@ public sealed class FakeGitClient : IGitClient
         return Task.CompletedTask;
     }
 
+    public Task CommitPathsAsync(string message, IReadOnlyList<string> relativePaths)
+    {
+        if (CommitFailure?.Invoke(message) is { } failure)
+            throw failure;
+        Operations.Add($"commit {message}");
+        Head = $"c{++_commits}";
+        Commits.Add((message, [.. relativePaths]));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What `git status --porcelain` would list; a test fills it to leave the tree dirty.</summary>
+    public List<string> DirtyPaths = [];
+
+    public Task<IReadOnlyList<string>> GetDirtyPathsAsync() => Task.FromResult<IReadOnlyList<string>>([.. DirtyPaths]);
+
     public Task<string> GetHeadCommitAsync() => Task.FromResult(Head);
 
     public Task<bool> IsOnRemoteTrackingRefAsync(string commit) =>
@@ -340,7 +355,8 @@ public static class TestConfig
         IReadOnlyList<CheckCommand>? testCommands = null,
         bool hasRunServices = false,
         string runCommand = "mf-run",
-        bool hasRunStable = false) => new()
+        bool hasRunStable = false,
+        string? afterRunHook = null) => new()
     {
         BuildCommands = buildCommands ?? ["build-cmd"],
         TestCommands = testCommands ?? ["test-cmd"],
@@ -351,5 +367,6 @@ public static class TestConfig
         HasRunServices = hasRunServices,
         HasRunStable = hasRunStable,
         RunCommand = runCommand,
+        AfterRunHook = afterRunHook,
     };
 }

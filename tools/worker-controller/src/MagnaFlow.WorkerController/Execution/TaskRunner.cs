@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using MagnaFlow.WorkerController.Actions;
 using MagnaFlow.WorkerController.Agents;
 using MagnaFlow.WorkerController.Config;
 using MagnaFlow.WorkerController.Infrastructure;
@@ -34,8 +36,11 @@ public sealed class TaskRunner(
     IProcessRunner processes,
     string projectRoot,
     Action<string> info,
-    Action<string>? errorSink = null)
+    Action<string>? errorSink = null,
+    bool? isWindows = null)
 {
+    private readonly bool _isWindows = isWindows ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
     /// <summary>Diagnostics that must not scroll past in grey: stderr, like the CLI's own.</summary>
     private readonly Action<string> error = errorSink ?? (m => Console.Error.WriteLine($"mf-worker: {m}"));
 
@@ -122,6 +127,20 @@ public sealed class TaskRunner(
             }
         }
 
+        // hooks.after_run resolves like an action's script (extensionless per OS). A script that is
+        // not there is a config error now, before the claim, so a typo costs no work.
+        string? afterRunHook = null;
+        if (config.AfterRunHook is not null)
+        {
+            var resolved = ScriptResolver.Resolve(Path.GetFullPath(Path.Combine(projectRoot, config.AfterRunHook)), _isWindows);
+            if (resolved.Path is null)
+            {
+                info($"[{cmd.Id}] hooks.after_run script not found: tried {string.Join(", ", resolved.Attempted)}");
+                return ExitCodes.UsageError;
+            }
+            afterRunHook = resolved.Path;
+        }
+
         // --- Execution: from here on, state changes are committed (constitution III) ---
         string RelPath(string absolute) => Path.GetRelativePath(projectRoot, absolute).Replace('\\', '/');
 
@@ -164,6 +183,84 @@ public sealed class TaskRunner(
         var workCommitMessage = $"command {cmd.Id}: {cmd.Title}";
         var evidenceDirectory = CmdFile.EvidenceDirectory(projectRoot, cmd.Id);
         var evidenceDirRelative = RelPath(evidenceDirectory);
+
+        // hooks.after_run (worker-run.md "After-run hook"): the project's own script, after the
+        // outcome commit and its push, so it sees a committed tree and may commit itself. It never
+        // changes the outcome: a failure, a timeout or a tree it left dirty is a warning in the rst
+        // (already committed, hence a follow-up commit of just that file) and one console line.
+        async Task RunAfterRunHookAsync(string status)
+        {
+            if (afterRunHook is null) return;
+            info($"[{cmd.Id}] running hooks.after_run ({config.AfterRunHook} {cmd.Id} {status})");
+            try
+            {
+                var headBefore = await git.GetHeadCommitAsync();
+                string? problem = null;
+                Directory.CreateDirectory(evidenceDirectory);
+                using (var hookLog = new AttemptLogWriter(Path.Combine(evidenceDirectory, "hook.log")))
+                {
+                    hookLog.WritePhaseHeader($"after_run {status}", DateTimeOffset.Now);
+                    try
+                    {
+                        var result = await processes.RunExecutableAsync(
+                            afterRunHook, [cmd.Id, status], projectRoot, hookLog.WriteLine, config.HookTimeout);
+                        if (result.TimedOut)
+                            problem = $"timed out after {config.HookTimeout.TotalMinutes:0} minute(s)";
+                        else if (result.ExitCode != 0)
+                            problem = $"exited with code {result.ExitCode}";
+                    }
+                    catch (Exception ex)
+                    {
+                        problem = $"could not be started: {ex.Message}";
+                    }
+                    if (problem is not null)
+                        hookLog.WriteLine($"after_run {problem}");
+                } // closed before any staging, like the other logs
+
+                // The hook's own log is not "dirty": a project that tracks .magnaflow/ gets it
+                // committed below; everywhere else it is ignored and never shows up here.
+                await git.StageIfPresentAsync(evidenceDirRelative);
+                bool IsEvidence(string path) =>
+                    path.TrimEnd('/') == evidenceDirRelative
+                    || path.StartsWith(evidenceDirRelative + "/", StringComparison.Ordinal)
+                    || (path.EndsWith('/') && evidenceDirRelative.StartsWith(path, StringComparison.Ordinal));
+                var dirty = await git.GetDirtyPathsAsync();
+                var leftDirty = dirty.Where(p => !IsEvidence(p)).ToList();
+
+                var problems = new List<string>();
+                if (problem is not null)
+                    problems.Add(problem);
+                if (leftDirty.Count > 0)
+                    problems.Add($"left the working tree dirty ({string.Join(", ", leftDirty.Take(5))}{(leftDirty.Count > 5 ? ", …" : "")}); the next run refuses until it is clean");
+
+                var toCommit = new List<string>();
+                if (problems.Count > 0)
+                {
+                    var warning = $"hooks.after_run ({config.AfterRunHook}) {string.Join(" and ", problems)}. Its output is in {evidenceDirRelative}/hook.log on the machine that ran it.";
+                    info($"[{cmd.Id}] warning: {warning}");
+                    // A pause has no rst, and writing one would change the lifecycle: the console
+                    // line and hook.log are the whole warning then.
+                    if (RstFile.Exists(cmd.RstPath))
+                    {
+                        RstFile.AppendWarning(cmd.RstPath, warning);
+                        toCommit.Add(RelPath(cmd.RstPath));
+                    }
+                }
+                if (dirty.Any(IsEvidence))
+                    toCommit.Add(evidenceDirRelative);
+                if (toCommit.Count > 0)
+                    await git.CommitPathsAsync($"mf-worker: {cmd.Id} -> after_run hook {(problems.Count > 0 ? "warning" : "log")}", toCommit);
+
+                // Whatever the hook committed, and the warning, go out like every outcome commit.
+                if (await git.GetHeadCommitAsync() != headBefore)
+                    await PushToRemoteAsync(invokingBranch);
+            }
+            catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+            {
+                // The outcome is committed; nothing about the hook may change it or the exit code.
+                error($"[{cmd.Id}] hooks.after_run: could not record the hook's result: {ex.Message}");
+            }
+        }
 
         // Setting `ready` on an exhausted command is the human's "try again": a fresh attempt
         // budget, and a fresh rst (the old one stays in git history). Only an exhausted count
@@ -494,6 +591,7 @@ public sealed class TaskRunner(
             await git.StageIfPresentAsync(evidenceDirRelative);
             await git.CommitAsync($"mf-worker: {cmd.Id} -> questions");
             await PushToRemoteAsync(invokingBranch);
+            await RunAfterRunHookAsync("questions");
 
             session.SessionId = resumeSession;
             session.Group = cmd.Group;
@@ -567,6 +665,8 @@ public sealed class TaskRunner(
         session.Group = cmd.Group;
 
         info($"[{cmd.Id}] {(isDone ? "done" : "ABORTED")} after {attemptsUsed} attempt(s); work {(cmd.Branch is null ? $"on '{invokingBranch}'" : $"branch: {cmd.Branch}")}");
+
+        await RunAfterRunHookAsync(isDone ? "done" : "aborted");
 
         // Promote the stable instance (docs/decisions/0018-stable-instance.md) only now, after the
         // terminal commit: it publishes a committed tree no agent is editing. Only a branchless done

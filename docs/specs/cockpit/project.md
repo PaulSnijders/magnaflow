@@ -48,7 +48,8 @@ are on the log's info line.
 **Stable row**, only when `run.stable` is configured
 ([stable instance](../run/mf-run.md#stable-instance)). It sits below the
 services. It shows the process state as above, plus mf-run's `state`
-(building / ready / failed with its `message`), `dirty`, and `at`, whose
+(building / ready / failed), its `message` when failed or when a ready
+state carries one (a failed `after_promote` hook), `dirty`, and `at`, whose
 `title` is the short `sha`. The log's info line shows the full `sha`
 and the checked-out HEAD. **Behind** is marked when `sha` differs from the
 checked-out HEAD. That HEAD comes with the run data (one

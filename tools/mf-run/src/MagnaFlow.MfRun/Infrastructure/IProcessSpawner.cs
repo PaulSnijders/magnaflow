@@ -35,8 +35,8 @@ public interface IProcessSpawner
     void KillTree(int pid);
 
     /// <summary>Runs <paramref name="executable"/> to completion (promote's publish step and its two
-    /// git reads). With a <paramref name="logPath"/>, stdout+stderr are written there (truncated)
-    /// instead of being returned. Past <paramref name="timeout"/> the whole tree is killed and
+    /// git reads, and the after_promote hook). With a <paramref name="logPath"/>, stdout+stderr are
+    /// written there instead of being returned: truncated, or appended with <paramref name="appendLog"/>. Past <paramref name="timeout"/> the whole tree is killed and
     /// TimedOut is set. A command that cannot be started at all throws.</summary>
-    Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null);
+    Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null, bool appendLog = false);
 }

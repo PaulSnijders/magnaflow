@@ -128,6 +128,11 @@ agent:
 run:
   command: mf-run              # how the worker invokes mf-run
   services: [...]              # mf-run's service list
+  stable:                      # optional, mf-run's stable instance
+    after_promote: scripts/hooks/after-promote   # optional hook
+hooks:                         # optional
+  after_run: scripts/hooks/after-run
+  timeout_minutes: 5           # default 5
 ```
 
 | Section | mf-worker | mf-run | mf-cockpit |
@@ -139,6 +144,34 @@ run:
 | `agent.profiles` | validated as a whole, an invalid profile makes the file malformed ("invalid value", naming `agent.profiles.<name>.<key>`); used by a prompt action with `profile:` | ignored | the `chat` profile for the chat; profile names for the Actions card |
 | `run.command` | the mf-run executable | ignored | ignored |
 | `run.services` | only "any services?": decides whether mf-run is spawned at all | full list, validated, see [mf-run](../run/mf-run.md#config) | service names for the Run card |
+| `run.stable` | only "is it there?": decides whether `mf-run promote` is spawned | the whole block, validated, including the `after_promote` hook it runs after a successful promote, see [mf-run](../run/mf-run.md#stable-instance) | the stable row of the Run card |
+| `hooks` | `after_run` and `timeout_minutes`, see below | ignored | ignored (a known key: no warning in the config editor) |
+
+### Hooks {#hooks}
+
+A hook is a script of the project that a tool runs at a fixed moment. It
+is how a project lets something of its own (a board, a chat channel)
+follow the lane, without MagnaFlow knowing about it. There are two, each
+owned by the tool that runs it:
+
+| Key | Run by | When | argv |
+|---|---|---|---|
+| `hooks.after_run` | mf-worker | after the outcome commit of a run that ended `done`, `aborted` or `questions` | `<command id> <status>` |
+| `run.stable.after_promote` | mf-run | after a successful promote | `<sha>` |
+
+- Both run in the project root and resolve against it, extensionless
+  per OS (`.cmd`, `.bat`, `.exe` on Windows, `.sh` elsewhere).
+- Neither ever changes an outcome: a failing hook is a warning in the
+  rst ([worker run](worker-run.md#after-run-hook)) or a message on the
+  stable state ([mf-run](../run/mf-run.md#stable-instance)).
+- `hooks.timeout_minutes` (default 5, at least 1, else malformed:
+  "invalid value") limits `after_run` only. `after_promote` runs under
+  `run.stable.timeout_minutes`.
+- A missing `after_run` script is refused per run (exit 2, before the
+  claim); `mf-worker status` and actions do not look at it. A missing
+  `after_promote` script fails mf-run's validation (exit 2 on every
+  verb).
+- There are no hooks before a run, per phase or for actions.
 
 ### Path-scoped commands
 
@@ -202,4 +235,4 @@ profile.
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Agents/AgentProfiles.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Agents/AgentProfiles.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs
-Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md
+Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md, prompts/0046-cmd-hooks-after-run-and-promote.md

@@ -157,6 +157,18 @@ public sealed class StableInstance
 
         WriteState(StableState.Ready, sha, dirty, null);
         _log("stable: promoted");
+
+        // The project's own hook, last: the build is running, so its failure is only a message on
+        // the ready state, never a failed promote.
+        if (_config.AfterPromote is not null)
+        {
+            var hookProblem = await RunAfterPromoteAsync(sha);
+            if (hookProblem is not null)
+            {
+                WriteState(StableState.Ready, sha, dirty, $"after_promote failed ({hookProblem})");
+                _log($"stable: after_promote failed ({hookProblem}); see .magnaflow/run/stable-publish.log");
+            }
+        }
         return Promoted;
 
         // The new build goes back to next/ (inspectable, emptied by the next promote), prev/ back to
@@ -180,6 +192,25 @@ public sealed class StableInstance
             return Fail(restarted.Success
                 ? $"{reason}; previous restored"
                 : $"{reason}; previous restored but did not start either");
+        }
+    }
+
+    /// <summary>Null when the hook ran and exited 0, else what goes between the brackets of
+    /// `after_promote failed (…)`.</summary>
+    private async Task<string?> RunAfterPromoteAsync(string? sha)
+    {
+        var hook = CommandResolver.Resolve(ResolveUnderProjectRoot(_config.AfterPromote!), _isWindows);
+        if (hook.Path is null)
+            return "not found"; // validated at load; only a script deleted since then gets here
+        _log($"stable: running after_promote {hook.Path}");
+        try
+        {
+            var result = await _spawner.RunAsync(hook.Path, [sha ?? ""], _projectRoot, PublishLogPath(_projectRoot), _config.Timeout, appendLog: true);
+            return result.TimedOut ? "timeout" : result.ExitCode != 0 ? $"exit {result.ExitCode}" : null;
+        }
+        catch (Exception ex)
+        {
+            return $"could not start: {ex.Message}";
         }
     }
 
@@ -246,7 +277,5 @@ public sealed class StableInstance
     }
 
     private string ResolveUnderProjectRoot(string relativeOrAbsolute) =>
-        Path.IsPathRooted(relativeOrAbsolute)
-            ? relativeOrAbsolute
-            : Path.GetFullPath(Path.Combine(_projectRoot, relativeOrAbsolute));
+        StableConfig.ResolveUnderProjectRoot(_projectRoot, relativeOrAbsolute);
 }

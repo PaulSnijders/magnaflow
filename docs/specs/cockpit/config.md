@@ -40,7 +40,7 @@ order:
 
 Then it writes the file and commits that one file
 (`cockpit: edit config`). Unknown top-level keys (anything except
-`build`, `test`, `defaults`, `agent`, `run`) come back as a warning,
+`build`, `test`, `defaults`, `agent`, `run`, `hooks`) come back as a warning,
 never a refusal: the file is shared by tools with different
 vocabularies. Ctrl+Enter and Ctrl+S save.
 

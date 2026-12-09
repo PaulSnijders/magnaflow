@@ -22,6 +22,11 @@ public interface IGitClient
     Task StageAllExceptBookkeepingAsync();
     Task<bool> HasStagedChangesAsync();
     Task CommitAsync(string message);
+    /// <summary>Commits only these paths (`git commit -- paths`), whatever else is staged.</summary>
+    Task CommitPathsAsync(string message, IReadOnlyList<string> relativePaths);
+    /// <summary>The repo-relative paths `git status --porcelain` reports (a rename: its new path);
+    /// empty = clean tree.</summary>
+    Task<IReadOnlyList<string>> GetDirtyPathsAsync();
     /// <summary>The commit SHA at HEAD.</summary>
     Task<string> GetHeadCommitAsync();
     /// <summary>True when the commit is reachable from a remote-tracking ref — rewriting it would mean a force-push.</summary>
@@ -120,6 +125,19 @@ public sealed class GitClient(IProcessRunner processRunner, string projectRoot) 
 
     public async Task CommitAsync(string message) =>
         await GitAsync("commit", "--quiet", "-m", message);
+
+    public async Task CommitPathsAsync(string message, IReadOnlyList<string> relativePaths) =>
+        await GitAsync(["commit", "--quiet", "-m", message, "--", .. relativePaths.Select(p => p.Replace('\\', '/'))]);
+
+    public async Task<IReadOnlyList<string>> GetDirtyPathsAsync() =>
+        (await GitAsync("-c", "core.quotePath=false", "status", "--porcelain"))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.Length > 3)
+            .Select(line => line[3..])
+            .Select(path => path.Contains(" -> ") ? path[(path.IndexOf(" -> ", StringComparison.Ordinal) + 4)..] : path)
+            .Select(Unquote)
+            .ToList();
 
     public async Task<string> GetHeadCommitAsync() =>
         (await GitAsync("rev-parse", "HEAD")).Trim();

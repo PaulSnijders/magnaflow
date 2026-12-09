@@ -106,6 +106,14 @@ public class ProjectConfigReaderTests
     }
 
     [Fact]
+    public void Validate_HooksIsAKnownTopLevelKey()
+    {
+        var (warnings, error) = ProjectConfigReader.Validate("build:\n  command: x\nhooks:\n  after_run: scripts/hooks/after-run\n");
+        Assert.Empty(warnings);
+        Assert.Null(error);
+    }
+
+    [Fact]
     public void Validate_UnknownTopLevelKeyIsAWarningNotARejection()
     {
         var (warnings, error) = ProjectConfigReader.Validate("build:\n  command: x\nsome_future_tool:\n  flag: true\n");

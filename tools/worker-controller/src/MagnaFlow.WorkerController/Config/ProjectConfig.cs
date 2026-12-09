@@ -47,8 +47,16 @@ public sealed class ProjectConfig
 
     /// <summary>Whether the project opts into mf-run's stable instance (`run.stable`). Presence only,
     /// read the same way as HasRunServices: what the block holds is mf-run's concern, the worker
-    /// just spawns `promote` after a branchless done (docs/specs/concepts/worker-run.md step 8).</summary>
+    /// just spawns `promote` after a branchless done (docs/specs/concepts/worker-run.md step 9).</summary>
     public bool HasRunStable { get; init; }
+
+    /// <summary>`hooks.after_run`: a project script the worker runs after a run's outcome commit
+    /// (docs/specs/concepts/worker-run.md#after-run-hook), as written in the config; null = no hook.
+    /// Resolved (extensionless per OS) by the run itself, so only a run can fail on a missing script.</summary>
+    public string? AfterRunHook { get; init; }
+
+    /// <summary>`hooks.timeout_minutes`, default 5.</summary>
+    public TimeSpan HookTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>The same config with another agent timeout: an action runs its prompt under its own
     /// timeout_minutes, not the project's agent timeout. Build/test limits are untouched.</summary>
@@ -69,6 +77,8 @@ public sealed class ProjectConfig
         RunCommand = RunCommand,
         HasRunServices = HasRunServices,
         HasRunStable = HasRunStable,
+        AfterRunHook = AfterRunHook,
+        HookTimeout = HookTimeout,
     };
 
     public static string ConfigPath(string projectRoot) => Path.Combine(projectRoot, ".magnaflow", "config.yml");
@@ -113,6 +123,8 @@ public sealed class ProjectConfig
         var agentTimeoutMinutes = dto.Defaults?.AgentTimeoutMinutes ?? commandTimeoutMinutes;
         if (dto.Defaults?.AgentTimeoutMinutes is < 1)
             return (null, $"{path} has an invalid value: defaults.agent_timeout_minutes must be at least 1");
+        if (dto.Hooks?.TimeoutMinutes is < 1)
+            return (null, $"{path} has an invalid value: hooks.timeout_minutes must be at least 1");
 
         return (new ProjectConfig
         {
@@ -127,6 +139,8 @@ public sealed class ProjectConfig
             RunCommand = string.IsNullOrWhiteSpace(dto.Run?.Command) ? "mf-run" : dto.Run.Command.Trim(),
             HasRunServices = dto.Run?.Services is { Count: > 0 },
             HasRunStable = dto.Run?.Stable is not null,
+            AfterRunHook = string.IsNullOrWhiteSpace(dto.Hooks?.AfterRun) ? null : dto.Hooks.AfterRun.Trim(),
+            HookTimeout = TimeSpan.FromMinutes(dto.Hooks?.TimeoutMinutes ?? 5),
         }, null);
     }
 
@@ -241,6 +255,13 @@ public sealed class ProjectConfig
         public DefaultsDto? Defaults { get; set; }
         public AgentDto? Agent { get; set; }
         public RunDto? Run { get; set; }
+        public HooksDto? Hooks { get; set; }
+    }
+
+    private sealed class HooksDto
+    {
+        public string? AfterRun { get; set; }
+        public int? TimeoutMinutes { get; set; }
     }
 
     private sealed class CommandDto

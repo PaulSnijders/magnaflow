@@ -24,6 +24,7 @@ agent:
 run:
   services: [...]                   # optional, below
   stable: {...}                     # optional, below
+hooks: {...}                        # optional, below
 ```
 
 ## `build` and `test`
@@ -224,6 +225,7 @@ run:
     url: http://localhost:7300         # optional, port check
     link: https://host/app/            # optional, shown verbatim in the cockpit
     timeout_minutes: 15                # publish limit, default 15
+    after_promote: scripts/hooks/after-promote   # optional hook, below
 ```
 
 The **`publish` script** gets one argument, the absolute output
@@ -239,3 +241,46 @@ Ship a `.cmd` and a `.sh`, as for services. The build runs with the
 published directory as its workdir, not the repo. A failed publish, or a
 build that does not start, leaves the previous instance running.
 `.magnaflow/run/stable-publish.log` says why.
+
+## Hooks
+
+A hook is a script of the project that MagnaFlow runs at a fixed moment,
+so that something of the project's own (a board, a chat channel) can
+follow the lane without polling it. MagnaFlow does not know what the
+script does. There are two:
+
+```yaml
+hooks:
+  after_run: scripts/hooks/after-run     # run by mf-worker
+  timeout_minutes: 5                     # optional, default 5; after_run only
+run:
+  stable:
+    after_promote: scripts/hooks/after-promote   # run by mf-run
+```
+
+| Hook | When | Arguments |
+|---|---|---|
+| `after_run` | after the commit of a cmd that ended `done`, `aborted` or `questions`, before the promote | `<cmd id> <status>` |
+| `after_promote` | after a successful promote (the worker's or the cockpit's button), never after a failed one | `<sha>` (empty when git could not answer) |
+
+Both run in the project root and resolve against it like a service
+command: ship a `.cmd` and a `.sh`, and commit the `.sh` executable.
+
+- **`after_run`** sees a committed tree: the rst and the final status
+  are in HEAD, so it can read `docs/prompts/<NNNN>-rst-<name>.md`. It may
+  commit (the worker pushes it), and it must leave the tree clean, or
+  the next run refuses. Its output goes to `.magnaflow/<id>/hook.log`.
+- **`after_promote`** runs under `run.stable.timeout_minutes`. Its
+  output is appended to `.magnaflow/run/stable-publish.log`.
+- **A hook never changes an outcome.** A failing or timed-out
+  `after_run`, or a tree it left dirty, is a `## Warning` in the rst (one
+  log line after `questions`, which has no rst). A failing
+  `after_promote` leaves the stable state `ready` with the message
+  `after_promote failed (exit N)`. Neither is retried, so make the
+  script safe to run again by hand.
+- **A path that does not resolve is refused**: `after_run` per run (exit
+  2, before any work is done), `after_promote` by every `mf-run` verb
+  (exit 2), which also blocks worker runs in a project with services.
+  Commit the script in the same commit as the key.
+- There are no hooks before a run, per phase or for actions. For those,
+  use an action.

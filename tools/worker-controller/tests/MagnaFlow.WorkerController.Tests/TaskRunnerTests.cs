@@ -1098,7 +1098,7 @@ public class TaskRunnerTests : IDisposable
 
     public void Dispose() => _project.Dispose();
 
-    // --- stable instance promote (docs/specs/concepts/worker-run.md step 8, decision 0018) ---
+    // --- stable instance promote (docs/specs/concepts/worker-run.md step 9, decision 0018) ---
 
     [Fact]
     public async Task BranchlessDone_PromotesAfterTheTerminalCommitAndPush()

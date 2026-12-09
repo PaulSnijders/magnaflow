@@ -14,6 +14,7 @@ and what its readers rely on.
     claude.log         # raw agent output, plan phase + every attempt
     build.log          # build command output per attempt
     test.log           # test command output per attempt (only with a `test:` gate)
+    hook.log           # output of hooks.after_run (only with that hook)
     session.yml        # the agent session the last run ended with
   mf-watch.log, mf-watch.lock, mf-watch.wake   # mf-watch (watch-supervision)
   run/                 # mf-run PID files and service logs (mf-run), including the
@@ -35,6 +36,10 @@ and what its readers rely on.
 - `claude.log` holds the agent's raw `stream-json` lines verbatim. The
   build and test logs hold the merged output of every command in that
   section.
+- `hook.log` gets one header per hook run,
+  `=== after_run <status> — yyyy-MM-ddTHH:mm:ss ===`, then the script's
+  output, then `after_run <problem>` when it failed. It is written after
+  the outcome commit ([worker run](worker-run.md#after-run-hook)).
 - The writers are flushed and closed before any staging. An open log can
   look empty to git.
 

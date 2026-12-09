@@ -18,7 +18,7 @@ namespace MagnaFlow.MfCockpit.Config;
 /// </summary>
 public static class ProjectConfigReader
 {
-    private static readonly string[] KnownTopLevelKeys = ["build", "test", "defaults", "agent", "run"];
+    private static readonly string[] KnownTopLevelKeys = ["build", "test", "defaults", "agent", "run", "hooks"];
 
     public static string ConfigPath(string projectRoot) => Path.Combine(projectRoot, ".magnaflow", "config.yml");
 

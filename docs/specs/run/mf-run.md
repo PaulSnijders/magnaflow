@@ -77,7 +77,12 @@ run:
     url: http://localhost:7300            # port check, as for services
     link: https://host.tailnet.ts.net/app/   # optional; shown verbatim
     timeout_minutes: 15                   # publish limit, default 15
+    after_promote: scripts/hooks/after-promote   # optional hook, see promote step 7
 ```
+
+`after_promote` resolves against the project root (extensionless per
+OS, as below). A path that does not resolve fails validation: every
+verb exits 2, so a typo is found before anything is published.
 
 **Extensionless commands** resolve per OS so one committed config serves
 every machine. The bare literal is tried first, then `.cmd`, `.bat`, `.exe`
@@ -155,6 +160,15 @@ published dir is the workdir.
    `prev/` back as `current/`, start it, and write `state: failed` with
    the cause, e.g. "new build did not start; previous restored", exit 1.
 6. Write `state: ready` with the recorded `sha`, exit 0.
+7. Only with `after_promote`: run `<after_promote> <sha>` in the project
+   root (`<sha>` is an empty argument when git could not answer), with
+   output appended to `stable-publish.log` and the same limit of
+   `timeout_minutes`. The lock is still held. It runs after every
+   successful promote, the worker's and the cockpit's alike, and never
+   after a failed one. Its failure does not fail the promote, because
+   the build is running: the exit code stays 0 and `state.yml` keeps
+   `state: ready` with `message: after_promote failed (exit N)`,
+   `(timeout)` or `(could not start: …)`.
 
 A `failed` state keeps the `sha` and `dirty` of the state before the
 promote: the build that still runs, so the cockpit's **Behind** stays
@@ -192,8 +206,10 @@ in either direction.
 
 Not in scope: health checks, log rotation, auto-restart, per-service
 environment variables, auth or tunnels. The stable instance is not a
-deploy: no remote target, no environments, one machine.
+deploy: no remote target, no environments, one machine. A hook is not a
+deploy either: `after_promote` reports that a build runs, it does not
+ship one.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0010-mf-run-design.md, decisions/0018-stable-instance.md
+Why: decisions/0010-mf-run-design.md, decisions/0018-stable-instance.md, prompts/0046-cmd-hooks-after-run-and-promote.md

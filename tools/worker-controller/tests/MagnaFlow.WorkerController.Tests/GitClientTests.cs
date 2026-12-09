@@ -55,6 +55,26 @@ public class GitClientTests : IDisposable
     }
 
     [Fact]
+    public async Task CommitPathsAsync_commits_only_the_named_path_and_GetDirtyPathsAsync_lists_the_rest()
+    {
+        // The after_run hook's warning commit: the rst goes in, whatever the hook left staged stays out.
+        var rst = _project.WriteRst("0001-test", "report\n");
+        _project.WriteFile("kept.txt", "a\n");
+        Run("add", "-A");
+        Run("commit", "--quiet", "-m", "seed");
+        Assert.Empty(await _git.GetDirtyPathsAsync());
+        File.AppendAllText(rst, "## Warning\n");
+        _project.WriteFile("kept.txt", "b\n");
+        _project.WriteFile("left behind.txt", "x\n");
+        Run("add", "--", "kept.txt");
+
+        await _git.CommitPathsAsync("warning", ["docs/prompts/0001-rst-test.md"]);
+
+        Assert.Equal("kept.txt", StagedPaths().Trim()); // still staged, not committed
+        Assert.Equal(["kept.txt", "left behind.txt"], (await _git.GetDirtyPathsAsync()).Order());
+    }
+
+    [Fact]
     public async Task StageIfPresentAsync_stages_a_tracked_evidence_folder_normally()
     {
         _project.WriteSessionEvidence("0001-test", "sess-1");

@@ -295,7 +295,8 @@ function RunServiceRow({ svc, stable, head, laneRunning }) {
     ];
     const href = s.link || (s.url ? Cockpit.displayUrl(s.url) : null);
     if (href) link = html`<a href=${href} title=${s.link ? "configured link" : "configured: " + s.url} target="_blank" rel="noopener noreferrer">${href}</a>`;
-    message = s.state === "failed" && s.message ? html`<div class="run-error">${s.message}</div>` : null;
+    // A ready state carries a message too when the after_promote hook failed: the build runs, the hook did not.
+    message = (s.state === "failed" || s.state === "ready") && s.message ? html`<div class="run-error">${s.message}</div>` : null;
     const block = s.state === "building"
       ? "a promote is already building"
       : (laneRunning ? "a command is running — the publish would read a tree the agent is editing" : "");

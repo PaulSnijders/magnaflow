@@ -21,6 +21,7 @@ Checked in this order. Nothing is written or committed until all pass.
 | a `specs:` file does not exist | 2 |
 | `resume:` does not resolve ([session resume](session-resume.md)) | 2 |
 | `branch:` is new and no base resolves, or `base:` does not exist | 2 |
+| `hooks.after_run` does not resolve to a script ([after-run hook](#after-run-hook)) | 2 |
 
 - **Dirty-tree guard**: the worker refuses rather than mix someone
   else's changes into its commits. A human's qa answer and `ready` flip
@@ -48,7 +49,8 @@ Checked in this order. Nothing is written or committed until all pass.
    session. It writes a pln only when something needs a human. Open
    questions are copied into the qa file, the status becomes `questions`,
    the run commits and exits 0. Build and tests are skipped, no work
-   branch is created, and mf-run is neither stopped nor started.
+   branch is created, and mf-run is neither stopped nor started. The
+   [after-run hook](#after-run-hook) runs after that commit.
 3. **mf-run stop**, only when the project has `run.services`. It runs
    right before implementation, so the app keeps running through
    planning and pauses. A failed stop (non-zero, or not found) refuses
@@ -78,7 +80,10 @@ Checked in this order. Nothing is written or committed until all pass.
    fallback rst if the agent wrote none, run `mf-run start` (when
    configured), then make the terminal commit and push the invoking
    branch.
-8. **Promote**: only after `done`, only without `branch:`, and only when
+8. **After-run hook**: only when `hooks.after_run` is configured. The
+   project's script runs after the terminal commit and its push; see
+   [after-run hook](#after-run-hook).
+9. **Promote**: only after `done`, only without `branch:`, and only when
    `run.stable` is configured. The worker runs `mf-run promote` and waits
    for it before it exits.
 
@@ -105,7 +110,8 @@ invoking branch.
   individual build or test command. A timeout counts as a failure of
   that step. git calls have a fixed 2-minute limit. `mf-run stop` and
   `mf-run start` have none. An action's `prompt` runs under the
-  action's own `timeout_minutes`, not either of these.
+  action's own `timeout_minutes`, not either of these. The after-run
+  hook has its own limit, `hooks.timeout_minutes` (default 5).
 - The whole run is still bounded from outside by mf-watch's
   `worker_timeout_minutes` (machine config, default 120). A project
   that raises the agent timeout raises that one too, or mf-watch kills
@@ -186,6 +192,47 @@ line with the exit code to stdout (mf-watch's log), and mf-run's
 never changes the status or the worker's exit code. `mf-run promote` has
 its own publish limit (`run.stable.timeout_minutes`).
 
+## After-run hook {#after-run-hook}
+
+Only when `.magnaflow/config.yml` has `hooks.after_run`
+([config](machine-config.md#hooks)). It is a script of the project, like
+an action's script: the worker knows nothing about what it does (a
+project typically reports the outcome to its own board).
+
+- **When**: after the outcome commit and its push, once per run that
+  ended `done`, `aborted` or `questions`. For `done` and `aborted` that
+  is after `mf-run start` (which runs before the terminal commit, so its
+  warning lands in that commit) and before promote, so a slow publish
+  never delays the hook. It does not run for a refused run, a failed
+  claim, a stop refusal (the command is `ready` again) or a lost terminal
+  commit.
+- **How**: `<script> <command id> <status>`, in the project root, on the
+  invoking branch, with a limit of `hooks.timeout_minutes`. The path
+  resolves against the project root like an action's `script`
+  (extensionless per OS). A script that does not resolve is refused in
+  the preconditions, before the claim.
+- **Log**: its output is appended to `.magnaflow/<id>/hook.log` under a
+  header `=== after_run <status> — <timestamp> ===`
+  ([evidence layout](evidence-layout.md)).
+- **It may commit**, and it sees a committed tree: the rst and the final
+  status are in HEAD. It must leave the tree clean. When HEAD moved, the
+  worker pushes the invoking branch once more.
+- **It never changes the outcome.** A non-zero exit, a timeout, a script
+  that cannot be started or a tree left dirty is a `## Warning` in the
+  rst, never a retry, never a status change and never another exit
+  code. The rst is already committed by then, so the warning lands in a
+  follow-up commit `mf-worker: <id> -> after_run hook warning` that
+  holds only the rst (nothing the hook left staged), and is pushed.
+  After `questions` there is no rst and none is written: the warning is
+  one line on stdout (mf-watch's log) plus `hook.log`.
+- A tree left dirty makes the next run refuse on the dirty-tree guard.
+  The warning names the paths.
+- In a project that still tracks `.magnaflow/`, `hook.log` is committed
+  too (`mf-worker: <id> -> after_run hook log`, or with the warning); it
+  never counts as dirty.
+- If recording the result fails (a git error), one stderr line says so.
+  Status and exit code stay as they were.
+
 ## Branches
 
 Two planes ([design](design.md#iii-git-is-the-database)): bookkeeping
@@ -206,11 +253,14 @@ and they are checked right before it:
 
 Otherwise the run lands as a work commit plus `mf-worker: <id> ->
 done|aborted (N attempt(s))`. A pause, a stop refusal or a planning-only
-abort is always two commits (claim plus outcome).
+abort is always two commits (claim plus outcome). An [after-run
+hook](#after-run-hook) can add its own commits, and a warning commit,
+on top.
 
 **Push**: when a remote exists (`origin`, else the first one), the work
 branch is pushed after its commit and the invoking branch after each
-outcome commit, with `--set-upstream`. A failed push is a warning. The
+outcome commit (and once more after an after-run hook that moved HEAD),
+with `--set-upstream`. A failed push is a warning. The
 commits stay local and the exit code is unchanged. On the invoking
 branch, mf-watch's `git_sync` carries them out right after the command:
 its push, with a rebase-pull when rejected, sends them, see
@@ -254,4 +304,4 @@ body.
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Execution/TaskRunner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/PromptBuilder.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/ConventionLoader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Agents/ClaudeCodeRunner.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Infrastructure/GitClient.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Execution/TouchedPaths.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/CommandInfrastructure.cs
-Why: decisions/0005-worker-v0-2-direction.md, decisions/0018-stable-instance.md, prompts/0011-rst-worker-one-commit-per-run.md, prompts/0015-rst-plan-file-only-on-questions.md, prompts/0037-cmd-worker-path-scoped-checks.md
+Why: decisions/0005-worker-v0-2-direction.md, decisions/0018-stable-instance.md, prompts/0011-rst-worker-one-commit-per-run.md, prompts/0015-rst-plan-file-only-on-questions.md, prompts/0037-cmd-worker-path-scoped-checks.md, prompts/0046-cmd-hooks-after-run-and-promote.md

@@ -222,6 +222,45 @@ public class RunConfigTests
         Assert.Equal("http://localhost:7300", stable.Url);
         Assert.Equal("https://host.tailnet.ts.net/app/", stable.Link);
         Assert.Equal(TimeSpan.FromMinutes(20), stable.Timeout);
+        Assert.Null(stable.AfterPromote);
+    }
+
+    [Fact]
+    public void ParsesAfterPromoteWhenTheScriptResolves()
+    {
+        using var project = new TempProject();
+        project.WriteFile("scripts/hooks/after-promote.sh", "stub");
+        project.WriteConfig("""
+            run:
+              stable:
+                publish: publish.sh
+                command: App
+                after_promote: scripts/hooks/after-promote
+            """);
+
+        var (config, error) = RunConfig.Load(project.Root, isWindows: false);
+
+        Assert.Null(error);
+        Assert.Equal("scripts/hooks/after-promote", config!.Stable!.AfterPromote);
+    }
+
+    [Fact]
+    public void AfterPromoteThatDoesNotResolveFailsValidation()
+    {
+        using var project = new TempProject();
+        project.WriteConfig("""
+            run:
+              stable:
+                publish: publish.sh
+                command: App
+                after_promote: scripts/hooks/typo
+            """);
+
+        var (config, error) = RunConfig.Load(project.Root, isWindows: false);
+
+        Assert.Null(config); // Program turns a null config into exit 2, for every verb
+        Assert.Contains("run.stable.after_promote not found", error);
+        Assert.Contains("typo.sh", error);
     }
 
     [Fact]

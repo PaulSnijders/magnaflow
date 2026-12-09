@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using MagnaFlow.MfRun.Runtime;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -21,7 +23,7 @@ public sealed class RunConfig
 
     public static string ConfigPath(string projectRoot) => Path.Combine(projectRoot, ".magnaflow", "config.yml");
 
-    public static (RunConfig? Config, string? Error) Load(string projectRoot)
+    public static (RunConfig? Config, string? Error) Load(string projectRoot, bool? isWindows = null)
     {
         var path = ConfigPath(projectRoot);
         if (!File.Exists(path))
@@ -95,6 +97,18 @@ public sealed class RunConfig
                 problems.Add("run.stable has no command");
             if (stableDto.TimeoutMinutes is <= 0)
                 problems.Add("run.stable.timeout_minutes must be at least 1");
+            // The hook is a script in the project's own git, so unlike `publish` (which may be a
+            // build product) a path that resolves to nothing is a typo: refused here, for every verb.
+            string? afterPromote = null;
+            if (!string.IsNullOrWhiteSpace(stableDto.AfterPromote))
+            {
+                afterPromote = stableDto.AfterPromote.Trim();
+                var resolved = CommandResolver.Resolve(
+                    StableConfig.ResolveUnderProjectRoot(projectRoot, afterPromote),
+                    isWindows ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows));
+                if (resolved.Path is null)
+                    problems.Add($"run.stable.after_promote not found: tried {string.Join(", ", resolved.Attempted)}");
+            }
             if (!string.IsNullOrWhiteSpace(stableDto.Publish) && !string.IsNullOrWhiteSpace(stableDto.Command))
                 stable = new StableConfig(
                     Publish: stableDto.Publish.Trim(),
@@ -102,7 +116,8 @@ public sealed class RunConfig
                     Args: stableDto.Args ?? [],
                     Url: string.IsNullOrWhiteSpace(stableDto.Url) ? null : stableDto.Url.Trim(),
                     Link: string.IsNullOrWhiteSpace(stableDto.Link) ? null : stableDto.Link.Trim(),
-                    Timeout: TimeSpan.FromMinutes(stableDto.TimeoutMinutes ?? 15));
+                    Timeout: TimeSpan.FromMinutes(stableDto.TimeoutMinutes ?? 15),
+                    AfterPromote: afterPromote);
         }
 
         if (problems.Count > 0)
@@ -130,6 +145,7 @@ public sealed class RunConfig
         public string? Url { get; set; }
         public string? Link { get; set; }
         public int? TimeoutMinutes { get; set; }
+        public string? AfterPromote { get; set; }
     }
 
     private sealed class ServiceDto
@@ -152,12 +168,18 @@ public sealed record ServiceConfig(string Name, string Command, IReadOnlyList<st
 
 /// <summary>`run.stable` (docs/specs/run/mf-run.md#stable-instance). `Publish` resolves against the
 /// project root like a service command; `Command` resolves inside the published folder, which is
-/// also the process's workdir.</summary>
-public sealed record StableConfig(string Publish, string Command, IReadOnlyList<string> Args, string? Url, string? Link, TimeSpan Timeout)
+/// also the process's workdir. `AfterPromote` is the optional hook script, resolved against the
+/// project root, that a successful promote runs last.</summary>
+public sealed record StableConfig(string Publish, string Command, IReadOnlyList<string> Args, string? Url, string? Link, TimeSpan Timeout, string? AfterPromote = null)
 {
     public const string ServiceName = "stable";
 
     public static string StableDirectory(string projectRoot) => Path.Combine(projectRoot, ".magnaflow", "stable");
+
+    public static string ResolveUnderProjectRoot(string projectRoot, string relativeOrAbsolute) =>
+        Path.IsPathRooted(relativeOrAbsolute)
+            ? relativeOrAbsolute
+            : Path.GetFullPath(Path.Combine(projectRoot, relativeOrAbsolute));
 
     public static string CurrentDirectory(string projectRoot) => Path.Combine(StableDirectory(projectRoot), "current");
 

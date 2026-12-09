@@ -87,7 +87,7 @@ public sealed class FakeProcessSpawner : IProcessSpawner
         _alive.Remove(pid);
     }
 
-    public sealed record RunCall(string Executable, IReadOnlyList<string> Arguments, string WorkingDirectory, string? LogPath, TimeSpan? Timeout);
+    public sealed record RunCall(string Executable, IReadOnlyList<string> Arguments, string WorkingDirectory, string? LogPath, TimeSpan? Timeout, bool AppendLog = false);
 
     public List<RunCall> RunCalls { get; } = [];
 
@@ -95,9 +95,9 @@ public sealed class FakeProcessSpawner : IProcessSpawner
     /// output.</summary>
     public Func<RunCall, CommandResult>? OnRun;
 
-    public Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null)
+    public Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, string? logPath = null, TimeSpan? timeout = null, bool appendLog = false)
     {
-        var call = new RunCall(executable, arguments, workingDirectory, logPath, timeout);
+        var call = new RunCall(executable, arguments, workingDirectory, logPath, timeout, appendLog);
         RunCalls.Add(call);
         return Task.FromResult(OnRun?.Invoke(call) ?? new CommandResult(0, "", false));
     }

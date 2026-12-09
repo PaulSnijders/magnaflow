@@ -1,11 +1,12 @@
 ---
 title: "Hooks: a project script after a run and after a promote"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/worker-run.md
   - docs/specs/run/mf-run.md
   - docs/specs/concepts/machine-config.md
+attempts: 1
 ---
 
 ## Context
