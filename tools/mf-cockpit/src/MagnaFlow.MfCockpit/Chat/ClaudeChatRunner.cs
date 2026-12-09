@@ -10,7 +10,9 @@ namespace MagnaFlow.MfCockpit.Chat;
 /// MagnaFlow.WorkerController.Agents.ClaudeCodeRunner's stream-json harvesting.
 /// A project with a `chat` profile in its config.yml (docs/specs/concepts/agent-profiles.md) runs
 /// under that profile's read flags, a real boundary; cockpit.chat.args is then not used. Without
-/// one the chat is as before: plan mode plus cockpit.chat.args. A `chat` profile that is written
+/// one the chat is as before: cockpit.chat.args plus plan mode. The CLI lets the last flag win, so
+/// there `--permission-mode plan` is the last flag of the argv and a `--permission-mode` in
+/// cockpit.chat.args is dropped: config cannot remove plan mode. A `chat` profile that is written
 /// but invalid starts no agent at all, so a typo never widens the chat.
 /// </summary>
 public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig config) : IChatRunner
@@ -22,17 +24,15 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
         Action<string> onRawOutputLine,
         CancellationToken cancellationToken = default)
     {
-        var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "plan" };
-        if (resumeSessionId is not null)
-        {
-            args.Add("--resume");
-            args.Add(resumeSessionId);
-        }
+        var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
         var timeout = config.Timeout;
         var read = ProjectConfigReader.ReadAgentProfiles(projectRoot);
         var profile = read.Profiles.FirstOrDefault(p => p.Name == "chat");
         if (profile is not null)
         {
+            // Unchanged from 0044: the profile's own read flags come last and carry plan mode.
+            args.AddRange(PlanMode);
+            AddResume(args, resumeSessionId);
             args.AddRange(AgentProfiles.Argv(profile, [], projectRoot, chat: true));
             if (profile.TimeoutMinutes is { } minutes)
                 timeout = TimeSpan.FromMinutes(minutes);
@@ -45,7 +45,11 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
                 $"The chat did not run: .magnaflow/config.yml has an invalid chat profile: {string.Join("; ", problems)}");
         }
         else
-            args.AddRange(config.Args);
+        {
+            AddResume(args, resumeSessionId);
+            args.AddRange(WithoutPermissionMode(config.Args).Kept);
+            args.AddRange(PlanMode);
+        }
 
         string? sessionId = resumeSessionId;
         string? finalText = null;
@@ -60,6 +64,53 @@ public sealed class ClaudeChatRunner(IProcessRunner processRunner, ChatConfig co
             config.Command, args, projectRoot, OnLine, timeout, standardInput: message, cancellationToken);
 
         return new ChatRunResult(result.ExitCode, sessionId, finalText, result.TimedOut);
+    }
+
+    private const string PermissionModeFlag = "--permission-mode";
+
+    private static readonly string[] PlanMode = [PermissionModeFlag, "plan"];
+
+    private static void AddResume(List<string> args, string? resumeSessionId)
+    {
+        if (resumeSessionId is null)
+            return;
+        args.Add("--resume");
+        args.Add(resumeSessionId);
+    }
+
+    /// <summary>cockpit.chat.args without any `--permission-mode`, in both forms: the flag with its
+    /// value as the next element, and `--permission-mode=x` as one element. Dropped holds each
+    /// removed value ("" when the flag had none), for the startup log line. Every other element is
+    /// kept as written.</summary>
+    public static (IReadOnlyList<string> Kept, IReadOnlyList<string> Dropped) WithoutPermissionMode(IReadOnlyList<string> args)
+    {
+        var kept = new List<string>();
+        var dropped = new List<string>();
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (arg == PermissionModeFlag)
+            {
+                // The CLI takes the next element as the value whatever it looks like.
+                dropped.Add(i + 1 < args.Count ? args[++i] : "");
+            }
+            else if (arg.StartsWith(PermissionModeFlag + "=", StringComparison.Ordinal))
+                dropped.Add(arg[(PermissionModeFlag.Length + 1)..]);
+            else
+                kept.Add(arg);
+        }
+        return (kept, dropped);
+    }
+
+    /// <summary>The one cockpit-log line for a `--permission-mode` in cockpit.chat.args, or null
+    /// when there is none. Written once at startup (Program.cs); the cockpit still starts.</summary>
+    public static string? DroppedPermissionModeNotice(IReadOnlyList<string> args)
+    {
+        var dropped = WithoutPermissionMode(args).Dropped;
+        if (dropped.Count == 0)
+            return null;
+        var named = string.Join(", ", dropped.Select(v => v.Length == 0 ? "--permission-mode (no value)" : $"--permission-mode {v}"));
+        return $"config notice: cockpit.chat.args: dropped {named}; the chat always runs in plan mode";
     }
 
     // Mirrors MagnaFlow.WorkerController.Agents.ClaudeCodeRunner.TryHarvest: the final human-

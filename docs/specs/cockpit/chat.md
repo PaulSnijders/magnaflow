@@ -59,12 +59,14 @@ to the cockpit chat for its project.
 ## Read-only by construction
 
 Each message spawns `chat.command` (default `claude`) in the project
-root as `-p --output-format stream-json --verbose --permission-mode plan`,
-with the message on stdin. The process has a hard timeout and is killed
-when the browser disconnects. Make this a command uses the same spawn;
-the agent only writes text, the cockpit writes the command file.
+root as `-p --output-format stream-json --verbose` in plan mode
+(`--permission-mode plan`), with the message on stdin. The process has
+a hard timeout and is killed when the browser disconnects. Make this a
+command uses the same spawn; the agent only writes text, the cockpit
+writes the command file.
 
-What follows the fixed args depends on the project:
+The rest of the argv depends on the project. Either way config can
+narrow the agent but never remove plan mode:
 
 - **The project has a `chat` profile** (`agent.profiles.chat` in its
   `config.yml`, see [agent profiles](../concepts/agent-profiles.md)):
@@ -75,11 +77,16 @@ What follows the fixed args depends on the project:
   profile's `access`, and the profile's `commands` are not available in
   the chat. The timeout is the profile's `timeout_minutes`, else
   `chat.timeout_minutes`.
-- **No `chat` profile**: `chat.args` are appended, as before, and the
-  timeout is `chat.timeout_minutes` (default 5). This is plan mode only,
-  which is the agent's agreement and not a boundary: see
-  [the limits](../concepts/agent-profiles.md#limits). A later
-  `--permission-mode` in `chat.args` replaces plan mode.
+- **No `chat` profile**: `chat.args` are appended, then
+  `--permission-mode plan` as the last flag of the argv. The agent CLI
+  lets the last flag win, so nothing in `chat.args` can replace it. A
+  `--permission-mode` in `chat.args` itself (as its own element with
+  its value, or as `--permission-mode=<x>`) is dropped from the argv;
+  every other flag is passed on as written. The cockpit still starts,
+  and writes one line to its log at startup naming the dropped value.
+  The timeout is `chat.timeout_minutes` (default 5). This is plan mode
+  only, which is the agent's agreement and not a boundary: see
+  [the limits](../concepts/agent-profiles.md#limits).
 - **A `chat` profile that is written but invalid**: no agent starts.
   The reply is one `notice` frame, "The chat did not run:
   .magnaflow/config.yml has an invalid chat profile: …", stored in the

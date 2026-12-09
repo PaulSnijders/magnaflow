@@ -33,6 +33,8 @@ if (configNotice is not null)
 
 cockpitLog.Append(
     $"startup: config={config.ConfigPath} run.command={config.Run.Command} chat.command={config.Chat.Command} bind={config.Bind} port={config.Port}");
+if (ClaudeChatRunner.DroppedPermissionModeNotice(config.Chat.Args) is { } chatArgsNotice)
+    cockpitLog.Append(chatArgsNotice);
 
 // ContentRootPath defaults to Directory.GetCurrentDirectory() — wherever the operator's shell
 // happened to be, not the binary's own folder. wwwroot (and a same-directory magnaflow.yml) must

@@ -17,8 +17,13 @@ public class ClaudeChatRunnerTests : IDisposable
     private static readonly string[] ReadFlags =
         ["--restricted", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--permission-prompts", "none"];
 
-    private Task<ChatRunResult> RunAsync(string? resume = null) =>
-        new ClaudeChatRunner(_processes, new ChatConfig { Args = ["--model", "machine"] })
+    /// <summary>Without a profile plan mode is not in the fixed head: it closes the argv.</summary>
+    private static readonly string[] Head = ["-p", "--output-format", "stream-json", "--verbose"];
+
+    private static readonly string[] Plan = ["--permission-mode", "plan"];
+
+    private Task<ChatRunResult> RunAsync(string? resume = null, string[]? machineArgs = null) =>
+        new ClaudeChatRunner(_processes, new ChatConfig { Args = machineArgs ?? ["--model", "machine"] })
             .RunAsync(_project.Root, "hi", resume, _ => { });
 
     [Fact]
@@ -28,7 +33,7 @@ public class ClaudeChatRunnerTests : IDisposable
 
         await RunAsync("abc");
 
-        Assert.Equal([.. Fixed, "--resume", "abc", "--model", "machine"], _processes.Calls.Single().Arguments);
+        Assert.Equal([.. Head, "--resume", "abc", "--model", "machine", .. Plan], _processes.Calls.Single().Arguments);
     }
 
     [Fact]
@@ -38,7 +43,45 @@ public class ClaudeChatRunnerTests : IDisposable
         _project.WriteFile(".magnaflow/config.yml", "agent: [unclosed");
         await RunAsync();
 
-        Assert.All(_processes.Calls, c => Assert.Equal([.. Fixed, "--model", "machine"], c.Arguments));
+        Assert.All(_processes.Calls, c => Assert.Equal([.. Head, "--model", "machine", .. Plan], c.Arguments));
+    }
+
+    [Fact]
+    public async Task Without_a_profile_a_permission_mode_in_the_machine_args_is_dropped()
+    {
+        await RunAsync(machineArgs: ["--permission-mode", "bypassPermissions", "--model", "x"]);
+
+        var argv = _processes.Calls.Single().Arguments;
+        Assert.Equal([.. Head, "--model", "x", .. Plan], argv);
+        Assert.Single(argv, a => a.StartsWith("--permission-mode", StringComparison.Ordinal));
+        Assert.DoesNotContain("bypassPermissions", argv);
+    }
+
+    [Fact]
+    public async Task The_equals_form_is_dropped_too()
+    {
+        await RunAsync("abc", ["--model", "x", "--permission-mode=acceptEdits", "--effort", "high"]);
+
+        Assert.Equal([.. Head, "--resume", "abc", "--model", "x", "--effort", "high", .. Plan], _processes.Calls.Single().Arguments);
+    }
+
+    [Fact]
+    public void Every_dropped_value_is_reported_and_other_flags_are_kept_as_written()
+    {
+        var (kept, dropped) = ClaudeChatRunner.WithoutPermissionMode(
+            ["--permission-mode-x", "a", "--permission-mode", "--model", "--permission-mode=dontAsk", "x", "--permission-mode"]);
+
+        Assert.Equal(["--permission-mode-x", "a", "x"], kept);
+        Assert.Equal(["--model", "dontAsk", ""], dropped);
+    }
+
+    [Fact]
+    public void The_startup_notice_names_the_dropped_value_and_is_absent_without_one()
+    {
+        Assert.Null(ClaudeChatRunner.DroppedPermissionModeNotice(["--model", "x"]));
+        Assert.Equal(
+            "config notice: cockpit.chat.args: dropped --permission-mode bypassPermissions; the chat always runs in plan mode",
+            ClaudeChatRunner.DroppedPermissionModeNotice(["--permission-mode", "bypassPermissions", "--model", "x"]));
     }
 
     [Fact]
