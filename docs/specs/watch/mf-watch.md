@@ -31,6 +31,7 @@ mf-watch [--project <path>] [--config <path>] [--once]
 watch:
   git_sync: false            # pull before the scan, push after dispatch
   on_conflict: resolve-conflicts  # action run on a rebase conflict; null = off
+  follow_branch: true        # move on when the branch is deleted on the remote
   worker:
     command: mf-worker       # swap for a stub to test without an agent
     args: []                 # appended after `run --project <root> <id>`
@@ -50,13 +51,16 @@ machine where commands are authored the copy is already current. On a
 remote worker machine, pull is the inbox and push the outbox.
 `on_conflict` only matters with `git_sync` on, see
 [git sync](#git-sync). Default `resolve-conflicts`; `null` or an empty
-string turns it off.
+string turns it off. `follow_branch` also only matters with `git_sync`
+on, see [branch follow](#branch-follow).
 
 ## One poll
 
 1. `git_sync`: `git pull --rebase --quiet`. The flag is explicit, so the
    repo's own `pull.rebase` does not matter. "New commits" means `HEAD`
-   moved. See [git sync](#git-sync) for a failed pull.
+   moved. See [git sync](#git-sync) for a failed pull, and
+   [branch follow](#branch-follow) for a branch that no longer exists
+   on the remote.
 2. Scan `docs/prompts/` for `NNNN[B-Z]?-cmd-<name>.md`, in ordinal
    filename order. The id is `NNNN[B-Z]?-<name>`, so a follow-up such as
    `0005B` is just another id. Only the frontmatter `status` and `title`
@@ -214,6 +218,46 @@ a dirty tree, exit 3) gets the command dispatched again on every poll,
 once per poll.
 Each attempt counts as activity and raises an error notification.
 
+## Branch follow
+
+A work branch that is merged and deleted leaves a worker machine on a
+branch whose pull fails forever. With `follow_branch` on (the default)
+mf-watch moves to the successor by itself, and only then. It never
+leaves a branch that still exists on the remote.
+
+On every pull that fails without a conflict, also when the failure was
+already notified:
+
+1. The current branch has an upstream (`branch.<name>.remote` and
+   `.merge`), and `git ls-remote --heads <remote>` succeeds and does not
+   list that upstream branch. Otherwise this is a plain pull failure.
+2. **The successor** is a remote branch with the same name shape and
+   later numbers. The shape is the name with every run of digits
+   replaced by one placeholder, compared exactly: `fase10` and `fase11`
+   share a shape, `fase11-fix`, `Fase11` and `dependabot/…` do not. The
+   digit runs are compared as numbers, left to right: `fase9` <
+   `fase10`, `week49-2` < `week50-1`. A name without a digit has no
+   successor. Exactly one later branch is the successor. With none or
+   several mf-watch stays where it is. Only remote branches count,
+   never a local one.
+3. **Guards**: the tree is clean, and every local commit is on the
+   remote (`git rev-list HEAD --not --remotes=<remote>` is empty), so
+   nothing is left behind on the old branch.
+4. `git fetch <remote>`, `git switch <successor>`, then the pull again.
+   The poll goes on as synced, on the new branch's lane, and the switch
+   counts as activity.
+
+A switch logs `branch <old> is gone on <remote>; switched to <new>` and
+notifies `mf-watch: branch switched`. A gone branch that is not followed
+(no successor, several, a guard, a failed switch) notifies
+`mf-watch: branch gone` with the reason, once per state like any pull
+failure, the reason being part of the state. Nothing is dispatched, and
+every next poll checks again, so a successor pushed later is picked up.
+
+The old local branch is kept. Numbers that start over (`week52-1` to
+`week01-1`) are not later, so that step is a switch by hand in the
+[cockpit](../cockpit/project.md#git).
+
 ## Adaptive backoff
 
 `BackoffScheduler` is the whole scheduling policy. The interval stays at
@@ -281,6 +325,8 @@ stalls the loop.
 | `mf-watch: git conflict resolved` | the `on_conflict` action resolved a conflict; the files are in the message |
 | `mf-watch: git pull failed` | any other pull failure. Once per state |
 | `mf-watch: git push failed` | push failed (also after the rebase-retry) |
+| `mf-watch: branch switched` | the branch was deleted on the remote and mf-watch moved to its successor; both names are in the message. See [branch follow](#branch-follow) |
+| `mf-watch: branch gone` | the branch was deleted on the remote and mf-watch did not follow; the reason is in the message. Once per state. It takes the place of `git pull failed` |
 | `action <name>: failed` | the action exited 1 (failed or timeout), or any exit other than 0, 1 and 3. A refusal (3) is only logged |
 | `action <name>: condition error` | the action exited 1 with a `skipped: condition error (…)` line; the reason is the message. A skip (exit 0) is only logged |
 
