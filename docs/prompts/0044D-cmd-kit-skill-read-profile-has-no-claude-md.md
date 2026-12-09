@@ -1,9 +1,10 @@
 ---
 title: "Kit skill: a read profile gets no CLAUDE.md, so it needs instructions"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/agent-profiles.md
+attempts: 1
 ---
 
 ## Context

@@ -24,7 +24,9 @@ never overlaps a worker run.
    A `prompt` that reads text from outside the team (board items, user
    feedback) gets `profile: <name>`: it then runs under that agent
    profile from `agent.profiles` in `config.yml` (see
-   [config.md](config.md)) and not with the builder's rights. `profile`
+   [config.md](config.md)) and not with the builder's rights. A `read`
+   profile does not load the project's `CLAUDE.md`, so give it
+   `instructions` (see [config.md](config.md#agentprofiles)). `profile`
    on a script, or a name that is not a profile, makes the action
    invalid.
 3. **For a script**, write both a `.cmd` and a `.sh` with the same base

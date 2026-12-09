@@ -136,6 +136,12 @@ agent:
   are accepted there.
 - **`access: write`**: `agent.args` plus the profile's `args` and
   `instructions`. The builder with other instructions, no limit.
+- **`instructions`**: a `read` profile does not load the project's
+  `CLAUDE.md` files, and nothing reports it: the agent simply knows
+  nothing about the project. Give every `read` profile an
+  `instructions` file that tells the agent which files to read first
+  (example below). This costs a few reads at the start of each
+  conversation or action run.
 - **`commands`** (read only): bare command names, no path and no
   arguments. The name is enforced; what the command does with its
   arguments is not (`magnaboard attach ../other/file` runs). Name only
@@ -152,6 +158,18 @@ agent:
 - **Limits**: everything inside the project directory is readable,
   including `.env` and `.magnaflow/`. The builder has no read boundary.
   Needs Claude Code 2.1.248 or later.
+
+A minimal instructions file for a `read` profile, here
+`docs/agents/chat.md`:
+
+```markdown
+# Instructions for the chat
+
+You run read-only inside this repository: its `CLAUDE.md` files are
+not loaded for you. Before you answer the first question, read
+`CLAUDE.md` (the repo root) and `docs/CLAUDE.md` with the Read tool
+and follow what they say about this project.
+```
 
 ## `run.services`
 
