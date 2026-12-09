@@ -769,6 +769,7 @@ function ActionRow({ a, watcherAlive }) {
 
   const runTitle = a.pending ? "a run is queued for the watcher's next poll"
     : !watcherAlive ? "no watcher runs for this project: nothing would pick the request up"
+    : a.schedule.endsWith("· no tree") ? `runs at once, also beside a running command; by hand: mf-worker action ${a.name}`
     : `runs at the watcher's next poll; by hand: mf-worker action ${a.name}`;
   return [
     html`<tr key="row">

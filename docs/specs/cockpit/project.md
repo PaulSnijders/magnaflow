@@ -146,8 +146,9 @@ Shown only when the project has `.magnaflow/actions.yml`. It sits below
 the Watcher card. See [actions](../concepts/actions.md). One row per
 action, in file order: name, `description`, the schedule (`every N min`,
 `daily HH:mm`, `cron <expr>` as written, or `manual`, followed by `· if <condition>` when the action
-has one and `· profile <name>` when it runs under an
-[agent profile](../concepts/agent-profiles.md)), the last run (`run_at`, trigger, result, duration), a newer
+has one, `· profile <name>` when it runs under an
+[agent profile](../concepts/agent-profiles.md) and `· no tree` when it
+has [`tree: none`](../concepts/actions.md#the-file)), the last run (`run_at`, trigger, result, duration), a newer
 refusal if there is one, and a newer skip if there is one:
 `skipped <skipped_at>: condition` muted, a `condition error (…)` styled
 like a failed result. Each row has **Run** and
@@ -159,7 +160,11 @@ row then shows *queued* until the request file is gone. The button is
 disabled, and the endpoint answers 409, while no watcher runs (nothing
 would consume the request) and while a request for that action is
 already pending. Its `title` names the by-hand equivalent,
-`mf-worker action <name>`. An unknown name is 404.
+`mf-worker action <name>`. An unknown name is 404. A running command
+never disables Run. For most actions the request then waits for the
+poll after the run; a `tree: none` action is started within about 1 s,
+[beside the run](../watch/mf-watch.md#beside-a-worker-run), and its
+`title` says so.
 
 An `actions.yml` that does not parse shows the error inline instead of
 rows. An invalid action keeps its row, in file order, with its name and

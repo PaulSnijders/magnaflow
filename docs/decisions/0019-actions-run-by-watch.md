@@ -6,6 +6,9 @@ status: accepted
 
 # 0019 — Project actions: scheduled by mf-watch, run by mf-worker
 
+Superseded in one part by 0026-tree-none-actions-beside-the-worker.md: an
+action with `tree: none` may overlap a worker run. The rest stands.
+
 ## Situation
 
 Projects want named jobs of their own: sync a kanban board into the lane,

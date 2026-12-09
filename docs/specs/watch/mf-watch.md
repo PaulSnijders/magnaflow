@@ -69,7 +69,9 @@ string turns it off.
 4. Only when the pull succeeded (or `git_sync` is off): the first
    `ready` command in scan order, strictly one at a time: spawn
    `<worker.command> run --project <root> <id> <worker.args...>` in the
-   project root. Each output line is logged prefixed `[<id>]`. Then
+   project root. Each output line is logged prefixed `[<id>]`. While
+   that run is awaited, `tree: none` actions may run
+   [beside it](#beside-a-worker-run). Then
    re-read that one file's status. A worker exit of 0 or 1 that leaves
    `questions`, `done` or `aborted` is normal. Anything else is an error:
    another exit code, a timeout after `worker_timeout_minutes`, or any
@@ -112,9 +114,46 @@ string turns it off.
    action skipped` once per file modification time; the other actions
    run as usual. `cron` is due as in
    [actions](../concepts/actions.md#when-an-action-runs). An action that moved `HEAD` counts as
-   activity.
+   activity. While a `tree: none` action is still running
+   [beside the poll](#beside-a-worker-run), this step starts no
+   `tree: none` action and leaves their requests in place; the other
+   actions run as usual.
 6. `git_sync`: `git push --quiet`, after every poll whose pull succeeded,
    even when nothing ran.
+
+## Beside a worker run
+
+An action with [`tree: none`](../concepts/actions.md#the-file) does not
+touch the working tree, so it does not have to wait for a build. This
+is the only thing mf-watch ever runs next to a worker run, and it is
+one extra child process at most.
+
+- While mf-watch waits for a command's worker run (step 4), it looks
+  for `tree: none` actions to start: a pending request every ~1 s, and
+  due schedules at the start of the wait and then every
+  `interval_min_minutes`. Requests come first, then due actions in file
+  order. The due rules are the poll's.
+- It starts one, as `<worker.command> action --project <root> <name>
+  --trigger manual|schedule <worker.args...>`, and does not wait for
+  it. Output, the `skipped:` line, the result and the notifications are
+  as in step 5. A request file is deleted when its run ends, so the
+  cockpit shows *queued* until then.
+- One at a time: the next one starts only when the one before is done.
+  When several are due, the second follows the first at once.
+- When the worker run ends first, the poll goes on (sync, rescan, next
+  command, step 5, push) without waiting for the action. It may still
+  be running during the next worker run, during the sleep and into the
+  next poll; until it is done no other `tree: none` action starts,
+  there or in step 5.
+- An action that the worker did not run (any exit other than 0 and 1,
+  such as the exit 2 for a profile that is not `read`) is not started
+  again during the same worker run. The next regular poll retries it.
+- Everything else waits for the poll as before: actions without
+  `tree: none`, requests for unknown or invalid actions, dispatch and
+  `git_sync`. Only a command's worker run is such a wait; nothing
+  starts beside another action or the `on_conflict` action.
+- The wake file is not consumed here. A wake written during a run cuts
+  the next sleep short, as it always did.
 
 ## Git sync
 
@@ -265,10 +304,15 @@ finishing current poll...`. From then on no new poll starts and no
 further `ready` command is dispatched and no action is started. A sleep ends at once. A worker
 already running is left to finish its command, bounded only by
 `worker_timeout_minutes`. Its outcome is logged and notified, and the
-poll still ends with its `git_sync` push. Then mf-watch logs
+poll still ends with its `git_sync` push. An action still running
+[beside the poll](#beside-a-worker-run) is treated like a worker run:
+it is left to finish, mf-watch logs `waiting for action <name> to
+finish` and waits for it, also at the end of `--once`. Killing it would
+leave its log block without a result and no `last.yml`. Then mf-watch logs
 `mf-watch stopped`, releases the lock and exits 0.
 
-While a worker runs, the first Ctrl+C also logs `worker still running;
+While a worker runs (a command, an action in the poll or one beside
+it), the first Ctrl+C also logs `worker still running;
 Ctrl+C again to abort it`. A second Ctrl+C logs `second Ctrl+C:
 aborting` and ends mf-watch hard. The lock file stays behind with stale
 content, and mf-watch does not kill the worker itself.
@@ -303,4 +347,4 @@ goes to stderr and the log but is never an error.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0006-mf-watch-design.md
+Why: decisions/0006-mf-watch-design.md, decisions/0026-tree-none-actions-beside-the-worker.md

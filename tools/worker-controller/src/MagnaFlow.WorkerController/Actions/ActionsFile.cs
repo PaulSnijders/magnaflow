@@ -10,7 +10,10 @@ namespace MagnaFlow.WorkerController.Actions;
 /// ConditionArgs) only on a scheduled action: only `--trigger schedule` evaluates it. The worker
 /// only validates Cron; mf-watch decides when an action runs. Profile (prompt actions only) names
 /// an entry of `agent.profiles` in config.yml; whether it exists is checked when the action runs.
-/// TimeoutWritten: the action has its own timeout_minutes, which then wins over the profile's.</summary>
+/// TimeoutWritten: the action has its own timeout_minutes, which then wins over the profile's.
+/// TreeNone (`tree: none`): the action does not touch the working tree, so the guards do not apply
+/// and mf-watch may run it beside a worker run; a prompt action then needs a profile, whose
+/// `access: read` is checked when the action runs.</summary>
 public sealed record ActionDefinition(
     string Name,
     string? Description,
@@ -24,7 +27,8 @@ public sealed record ActionDefinition(
     IReadOnlyList<string> ConditionArgs,
     CronExpression? Cron = null,
     string? Profile = null,
-    bool TimeoutWritten = false);
+    bool TimeoutWritten = false,
+    bool TreeNone = false);
 
 /// <summary>actions.yml parsed. Error is set only when the file as a whole is unusable (missing,
 /// invalid YAML, no `actions:` section); then Actions is null. Otherwise Actions holds the valid
@@ -135,6 +139,12 @@ public static class ActionsFile
             else if (a.Profile is not null && hasScript)
                 Problem("profile", "is only for a prompt action");
 
+            var treeNone = a.Tree is not null && a.Tree.Trim() == "none";
+            if (a.Tree is not null && !treeNone)
+                Problem("tree", $"'{a.Tree.Trim()}' must be none (or left out)");
+            else if (treeNone && hasPrompt && !hasScript && string.IsNullOrWhiteSpace(a.Profile))
+                Problem("tree", "none on a prompt action needs a profile with access: read");
+
             if (problems.Count > 0)
             {
                 invalid[name] = problems;
@@ -154,7 +164,8 @@ public static class ActionsFile
                 a.ConditionArgs ?? [],
                 cron,
                 a.Profile?.Trim(),
-                a.TimeoutMinutes is not null));
+                a.TimeoutMinutes is not null,
+                treeNone));
         }
 
         return new ActionsFileResult(actions, invalid, null);
@@ -178,5 +189,6 @@ public static class ActionsFile
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
         public string? Profile { get; set; }
+        public string? Tree { get; set; }
     }
 }

@@ -145,6 +145,24 @@ public class ActionsFileTests
     }
 
     [Fact]
+    public void Tree_none_is_read_and_absent_means_the_tree_is_touched()
+    {
+        var result = Parse("actions:\n  a:\n    script: x\n    tree: none\n  b:\n    script: x\n  c:\n    prompt: x\n    profile: gate\n    tree: none\n");
+
+        Assert.Empty(result.Invalid);
+        Assert.Equal([true, false, true], result.Actions!.Select(x => x.TreeNone));
+    }
+
+    [Fact]
+    public void Another_tree_value_or_a_prompt_without_a_profile_is_invalid()
+    {
+        var result = Parse("actions:\n  a:\n    script: x\n    tree: clean\n  b:\n    prompt: x\n    tree: none\n");
+
+        Assert.Equal(["tree 'clean' must be none (or left out)"], result.Invalid["a"]);
+        Assert.Equal(["tree none on a prompt action needs a profile with access: read"], result.Invalid["b"]);
+    }
+
+    [Fact]
     public void A_missing_file_is_an_error()
     {
         using var project = new TempProject();

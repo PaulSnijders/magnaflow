@@ -3,7 +3,8 @@
 An action is a named job for this project: a **script**, or a fixed
 **prompt** for the agent. It is started by its button on the cockpit's
 Actions card or on a schedule. The watcher runs it between cmds, so it
-never overlaps a worker run.
+never overlaps a worker run. The one exception is an action with
+`tree: none`, which runs beside a build (see Rules).
 
 ## Making one
 
@@ -29,6 +30,10 @@ never overlaps a worker run.
    `instructions` (see [config.md](config.md#agentprofiles)). `profile`
    on a script, or a name that is not a profile, makes the action
    invalid.
+   An action that never touches the working tree (it works on a board,
+   say) gets `tree: none`, so it does not wait for a build. A prompt
+   then needs a `profile` with `access: read`; a script is taken at its
+   word.
 3. **For a script**, write both a `.cmd` and a `.sh` with the same base
    name, and name it in `actions.yml` without an extension. It runs in
    the project root and resolves per OS. Commit the `.sh` executable:
@@ -107,6 +112,18 @@ A prompt under a read-only profile that may run one command:
       touches and comment with `magnaboard edit`.
 ```
 
+The same kind of action, allowed to run during a build because it only
+reads the project and writes to the board:
+
+```yaml
+  gate-evaluate:
+    every_minutes: 5
+    profile: gate          # must have access: read
+    tree: none             # does not touch the working tree
+    prompt: |
+      Follow .claude/skills/factory/evaluate.md.
+```
+
 A nightly prompt that only runs after a day of work, through the
 condition the skill ships:
 
@@ -157,6 +174,16 @@ human.
 - **Guards**: an action is refused, and nothing runs, while a cmd in the
   lane is `running` or the working tree is dirty. A refusal does not
   count as a run. A scheduled action is retried at the next poll.
+- **`tree: none` lifts the guards.** Such an action is not refused by a
+  `running` cmd or a dirty tree, and the watcher starts it while a cmd
+  runs: a button press within about a second, a schedule at the
+  watcher's shortest interval, one such action at a time. It must not
+  change a file in the working copy, commit, pull or push. A prompt
+  cannot (its `read` profile); a script is not checked during a build,
+  and what it writes anyway ends up in the builder's commit. Without a
+  cmd running it runs in the poll like any other action, and leaving a
+  clean tree dirty still counts as failed. Anything other than `none`,
+  or a prompt without a `read` profile, makes the action invalid.
 - **Leave the tree clean.** An action that leaves changes or untracked
   files behind counts as failed, even with exit 0. Write scratch output
   under a gitignored path, or nowhere.
@@ -186,7 +213,8 @@ human.
 
 ## Why did it not run?
 
-- The cockpit's **Actions** card: schedule (with `· if <condition>`),
+- The cockpit's **Actions** card: schedule (with `· if <condition>`,
+  `· profile <name>` and `· no tree`),
   or the action's validation error in its row (no Run button then),
   last run with result, a newer refusal and its reason, a newer skip
   (`skipped <time>: condition` or `condition error (…)`), and the log

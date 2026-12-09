@@ -477,4 +477,88 @@ public class ActionRunnerTests : IDisposable
         Assert.Equal(2, lines.Length);
         Assert.DoesNotContain("skipped", File.ReadAllText(ActionLastRun.PathFor(_project.Root, "hello")));
     }
+
+    private void WriteTreeNone() => _project.WriteFile(".magnaflow/actions.yml", "actions:\n  hello:\n    script: tools/hello\n    tree: none\n");
+
+    [Fact]
+    public async Task Tree_none_is_not_refused_by_a_running_command_or_a_dirty_tree()
+    {
+        WriteTreeNone();
+        _project.WriteCmd("0001-busy", TempProject.CmdMarkdown(status: "running"));
+        _git.Clean = false;
+
+        var exit = await Runner().RunAsync("hello", "schedule");
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.Single(_processes.ExecutableCalls);
+        Assert.Equal("action hello: ok — 0s", _output[^1]);
+        Assert.Null(ActionLastRun.Load(_project.Root, "hello").Refused);
+    }
+
+    [Fact]
+    public async Task Tree_none_on_a_tree_that_was_dirty_before_is_not_judged_after()
+    {
+        WriteTreeNone();
+        _git.Clean = false;
+
+        Assert.Equal(ExitCodes.Success, await Runner().RunAsync("hello", "manual"));
+        Assert.Equal("ok", ActionLastRun.Load(_project.Root, "hello").Result);
+    }
+
+    [Fact]
+    public async Task Tree_none_is_not_judged_while_a_command_runs_after_it()
+    {
+        WriteTreeNone();
+        _processes.OnExecutable = _ =>
+        {
+            _project.WriteCmd("0001-busy", TempProject.CmdMarkdown(status: "running"));
+            _git.Clean = false;
+        };
+
+        Assert.Equal(ExitCodes.Success, await Runner().RunAsync("hello", "manual"));
+    }
+
+    [Fact]
+    public async Task Tree_none_that_dirties_a_clean_idle_tree_has_failed()
+    {
+        WriteTreeNone();
+        _processes.OnExecutable = _ => _git.Clean = false;
+
+        var exit = await Runner().RunAsync("hello", "manual");
+
+        Assert.Equal(ExitCodes.TaskFailed, exit);
+        Assert.Equal("failed (left the tree dirty)", ActionLastRun.Load(_project.Root, "hello").Result);
+    }
+
+    [Fact]
+    public async Task A_tree_none_prompt_with_a_read_profile_runs_beside_a_running_command()
+    {
+        _project.WriteCmd("0001-busy", TempProject.CmdMarkdown(status: "running"));
+
+        var (exit, seen) = await RunAskAsync("    profile: gate\n    tree: none\n");
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.NotNull(seen);
+    }
+
+    [Fact]
+    public async Task A_tree_none_prompt_without_a_profile_is_a_usage_error()
+    {
+        var (exit, seen) = await RunAskAsync("    tree: none\n");
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Null(seen);
+        Assert.Contains("action 'ask': tree none on a prompt action needs a profile with access: read", _errors.Single());
+    }
+
+    [Fact]
+    public async Task A_tree_none_prompt_with_a_write_profile_is_a_usage_error()
+    {
+        var (exit, seen) = await RunAskAsync("    profile: gate\n    tree: none\n",
+            "build:\n  command: b\nagent:\n  profiles:\n    gate:\n      access: write\n");
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Null(seen);
+        Assert.Contains("tree none on a prompt action needs a profile with access: read; profile 'gate' has access: write", _errors.Single());
+    }
 }

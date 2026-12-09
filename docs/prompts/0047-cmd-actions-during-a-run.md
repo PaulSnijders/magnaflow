@@ -1,12 +1,13 @@
 ---
 title: "Actions that do not touch the tree may run during a worker run"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/actions.md
   - docs/specs/worker/action.md
   - docs/specs/watch/mf-watch.md
   - docs/specs/cockpit/project.md
+attempts: 1
 ---
 
 ## Context

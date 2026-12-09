@@ -6,8 +6,9 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace MagnaFlow.MfWatch.Actions;
 
 /// <summary>What mf-watch needs of an action: its name and its schedule (at most one of the three).
-/// None set is manual only.</summary>
-public sealed record WatchAction(string Name, int? EveryMinutes, TimeOnly? At, CronExpression? Cron = null)
+/// None set is manual only. TreeNone (`tree: none`): it does not touch the working tree, so it may
+/// run beside a worker run.</summary>
+public sealed record WatchAction(string Name, int? EveryMinutes, TimeOnly? At, CronExpression? Cron = null, bool TreeNone = false)
 {
     public bool IsScheduled => EveryMinutes is not null || At is not null || Cron is not null;
 }
@@ -107,7 +108,13 @@ public static class WatchActions
             return (null, "profile must name a profile");
         if (a?.Profile is not null && hasScript)
             return (null, "profile is only for a prompt action");
-        return (new WatchAction(name, a?.EveryMinutes, at, cron), null);
+        // Whether that profile has `access: read` is config.yml's business too.
+        var treeNone = a?.Tree is not null && a.Tree.Trim() == "none";
+        if (a?.Tree is not null && !treeNone)
+            return (null, $"tree '{a.Tree.Trim()}' must be none (or left out)");
+        if (treeNone && hasPrompt && string.IsNullOrWhiteSpace(a?.Profile))
+            return (null, "tree none on a prompt action needs a profile with access: read");
+        return (new WatchAction(name, a?.EveryMinutes, at, cron, treeNone), null);
     }
 
     /// <summary>The names of every pending request, in ordinal order.</summary>
@@ -168,6 +175,7 @@ public static class WatchActions
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
         public string? Profile { get; set; }
+        public string? Tree { get; set; }
     }
 
     private sealed class LastDto

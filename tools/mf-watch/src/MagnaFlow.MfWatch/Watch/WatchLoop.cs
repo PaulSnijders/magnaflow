@@ -22,7 +22,8 @@ public sealed class WatchLoop(
     Action<string> log,
     INotifier notifier,
     IClock? clock = null,
-    TimeZoneInfo? timeZone = null)
+    TimeZoneInfo? timeZone = null,
+    TimeSpan? besideSlice = null)
 {
     private const string RefusedPrefix = "refused: ";
     private const string SkippedPrefix = "skipped: ";
@@ -42,6 +43,17 @@ public sealed class WatchLoop(
     private readonly HashSet<string> _undeletedRequests = [];
     private DateTime? _invalidActionsFileMtime;
 
+    // A `tree: none` action may run beside a worker run (docs/specs/watch/mf-watch.md#beside-a-worker-run):
+    // at most one at a time, held here until it is done. Its outcome is handled on its own
+    // continuation, so the memory it shares with the poll is read and written under _gate.
+    private readonly TimeSpan _besideSlice = besideSlice ?? TimeSpan.FromSeconds(1);
+    private readonly object _gate = new();
+    private Task? _besideAction;
+    private string? _besideActionName;
+    private bool _dispatching;
+
+    private bool BesideActionRunning => _besideAction is { IsCompleted: false };
+
     /// <summary>The earliest time after the last poll at which a scheduled action falls due, left
     /// out: actions refused in that poll. Null without actions.yml or a scheduled action.</summary>
     public DateTimeOffset? NextActionDue { get; private set; }
@@ -55,14 +67,32 @@ public sealed class WatchLoop(
     // is said once, not every poll. Cleared by the next successful pull.
     private string? _pullFailureKey;
 
-    /// <summary>True while a worker spawn is awaited — the Ctrl+C handler uses it to say a second
-    /// Ctrl+C aborts the worker.</summary>
-    public bool IsDispatching { get; private set; }
+    /// <summary>True while a worker spawn is awaited or an action still runs beside the poll — the
+    /// Ctrl+C handler uses it to say a second Ctrl+C aborts the worker.</summary>
+    public bool IsDispatching => _dispatching || BesideActionRunning;
 
     /// <summary>The daemon: poll, sleep, repeat — or a single poll with <paramref name="once"/>.
     /// Cancellation stops the loop, never the worker: a poll in progress finishes its current
-    /// dispatch (and its push), then the loop exits; a sleep is cut short at once.</summary>
+    /// dispatch (and its push), then the loop exits; a sleep is cut short at once. An action still
+    /// running beside the poll is waited for, like a worker run: killing it would leave its log
+    /// block open and no last.yml.</summary>
     public async Task RunAsync(BackoffScheduler scheduler, bool once, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await LoopAsync(scheduler, once, cancellationToken);
+        }
+        finally
+        {
+            if (_besideAction is { IsCompleted: false } beside)
+            {
+                log($"waiting for action {_besideActionName} to finish");
+                await beside;
+            }
+        }
+    }
+
+    private async Task LoopAsync(BackoffScheduler scheduler, bool once, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -137,7 +167,7 @@ public sealed class WatchLoop(
                 break;
 
             dispatched.Add(cmd.Id);
-            await RunOneAsync(cmd);
+            await RunOneAsync(cmd, cancellationToken);
             activity = true;
 
             if (config.GitSync)
@@ -327,16 +357,28 @@ public sealed class WatchLoop(
                 refusedNow.Add(name);
         }
 
+        // While one `tree: none` action still runs beside the poll, no other one starts (and never
+        // the same one twice): they wait for the next check or poll.
+        var treeNone = actions?.Where(a => a.TreeNone).Select(a => a.Name).ToHashSet() ?? [];
+        bool WaitsForBeside(string name) => treeNone.Contains(name) && BesideActionRunning;
+
         var known = actions?.Select(a => a.Name).ToList() ?? [];
         var pending = WatchActions.PendingRequests(projectRoot);
-        _undeletedRequests.IntersectWith(pending);
+        lock (_gate)
+            _undeletedRequests.IntersectWith(pending);
         foreach (var name in pending.OrderBy(n => known.IndexOf(n) is var i and >= 0 ? i : int.MaxValue))
         {
-            if (_undeletedRequests.Contains(name))
+            if (WaitsForBeside(name))
+                continue;
+            bool undeleted;
+            lock (_gate)
+                undeleted = _undeletedRequests.Contains(name);
+            if (undeleted)
             {
                 // Already ran; only its delete failed. Retry the delete, never the run.
                 if (TryDeleteRequest(name))
-                    _undeletedRequests.Remove(name);
+                    lock (_gate)
+                        _undeletedRequests.Remove(name);
                 continue;
             }
             if (cancellationToken.IsCancellationRequested)
@@ -352,7 +394,8 @@ public sealed class WatchLoop(
                 await SpawnAsync(name, "manual");
 
             if (!TryDeleteRequest(name))
-                _undeletedRequests.Add(name);
+                lock (_gate)
+                    _undeletedRequests.Add(name);
         }
 
         var scheduled = actions?.Where(a => a.IsScheduled).ToList() ?? [];
@@ -362,6 +405,8 @@ public sealed class WatchLoop(
             {
                 if (cancellationToken.IsCancellationRequested)
                     break;
+                if (WaitsForBeside(action.Name))
+                    continue;
                 if (ActionSchedule.IsDue(action, WatchActions.LastSettledAt(projectRoot, action.Name), _startedAt, _clock.UtcNow, _zone))
                     await SpawnAsync(action.Name, "schedule");
             }
@@ -387,26 +432,32 @@ public sealed class WatchLoop(
     /// exactly one log line, once per action and reason.</summary>
     private async Task<bool> RunActionAsync(string name, string trigger)
     {
-        var args = new List<string> { "action", "--project", projectRoot, name, "--trigger", trigger };
-        args.AddRange(config.WorkerArgs);
-
-        ProcessResult result;
-        IsDispatching = true;
+        _dispatching = true;
         try
         {
-            result = await processes.RunExecutableAsync(
-                config.WorkerCommand, args, projectRoot,
-                line =>
-                {
-                    if (!line.StartsWith(RefusedPrefix, StringComparison.Ordinal))
-                        log($"[action {name}] {line}");
-                },
-                config.WorkerTimeout);
+            return (await SpawnActionAsync(name, trigger)).Refused;
         }
         finally
         {
-            IsDispatching = false;
+            _dispatching = false;
         }
+    }
+
+    /// <summary>The spawn itself, also for an action beside a worker run. Ran is false when the
+    /// worker never got to the action: a refusal, or an exit other than 0 and 1.</summary>
+    private async Task<(bool Refused, bool Ran)> SpawnActionAsync(string name, string trigger)
+    {
+        var args = new List<string> { "action", "--project", projectRoot, name, "--trigger", trigger };
+        args.AddRange(config.WorkerArgs);
+
+        var result = await processes.RunExecutableAsync(
+            config.WorkerCommand, args, projectRoot,
+            line =>
+            {
+                if (!line.StartsWith(RefusedPrefix, StringComparison.Ordinal))
+                    log($"[action {name}] {line}");
+            },
+            config.WorkerTimeout);
 
         if (!result.TimedOut && result.ExitCode == 3)
         {
@@ -414,31 +465,35 @@ public sealed class WatchLoop(
                 .Select(l => l.Trim())
                 .FirstOrDefault(l => l.StartsWith(RefusedPrefix, StringComparison.Ordinal))?[RefusedPrefix.Length..]
                 ?? "exit 3";
-            if (!_loggedRefusals.TryGetValue(name, out var logged) || logged != reason)
+            bool isNew;
+            lock (_gate)
             {
+                isNew = !_loggedRefusals.TryGetValue(name, out var logged) || logged != reason;
                 _loggedRefusals[name] = reason;
-                log($"[action {name}] refused: {reason}");
             }
-            return true;
+            if (isNew)
+                log($"[action {name}] refused: {reason}");
+            return (true, false);
         }
 
-        _loggedRefusals.Remove(name);
+        lock (_gate)
+            _loggedRefusals.Remove(name);
         // A condition skip (exit 0) or condition error (exit 1): the worker's `skipped:` line is
         // already in the log via the output callback.
         var skipped = result.TimedOut ? null : result.StdOut.Split('\n')
             .Select(l => l.Trim())
             .FirstOrDefault(l => l.StartsWith(SkippedPrefix, StringComparison.Ordinal))?[SkippedPrefix.Length..];
         if (skipped is not null && result.ExitCode == 0)
-            return false;
+            return (false, true);
         if (skipped is not null && result.ExitCode == 1 && skipped.StartsWith("condition error", StringComparison.Ordinal))
         {
             await notifier.NotifyAsync($"action {name}: condition error", skipped);
-            return false;
+            return (false, true);
         }
         if (!result.TimedOut && result.ExitCode == 0)
         {
             log($"[action {name}] finished: ok");
-            return false;
+            return (false, true);
         }
 
         var what = result.TimedOut ? "timed out"
@@ -446,7 +501,76 @@ public sealed class WatchLoop(
             : $"exited {result.ExitCode} — unexpected";
         log($"[action {name}] {what}");
         await notifier.NotifyAsync($"action {name}: failed", $"{what}; see .magnaflow/actions/{name}.log");
+        return (false, result.TimedOut || result.ExitCode == 1);
+    }
+
+    /// <summary>One look, while a worker run is awaited, for a `tree: none` action to run beside it
+    /// (docs/specs/watch/mf-watch.md#beside-a-worker-run): a pending request first, then (only when
+    /// <paramref name="checkDue"/>) a due scheduled one. Starts at most one and never waits for it.
+    /// Returns true when the schedule was looked at and nothing was left to start, so the caller
+    /// can wait a full interval before looking again. Actions in <paramref name="notAgain"/> ended
+    /// without running during this worker run and wait for the next regular poll.</summary>
+    private bool StartBesideAction(bool checkDue, HashSet<string> notAgain)
+    {
+        if (BesideActionRunning || !File.Exists(WatchActions.FilePath(projectRoot)))
+            return false;
+
+        List<string> pending;
+        HashSet<string> skip;
+        lock (_gate)
+        {
+            skip = [.. notAgain];
+            pending = [.. WatchActions.PendingRequests(projectRoot).Where(n => !_undeletedRequests.Contains(n) && !skip.Contains(n))];
+        }
+        if (pending.Count == 0 && !checkDue)
+            return false;
+
+        var actions = WatchActions.Load(projectRoot).Actions?.Where(a => a.TreeNone).ToList() ?? [];
+        if (actions.FirstOrDefault(a => pending.Contains(a.Name)) is { } requested)
+        {
+            Start(requested.Name, "manual");
+            return false;
+        }
+        if (!checkDue)
+            return false;
+
+        var due = actions.FirstOrDefault(a => a.IsScheduled && !skip.Contains(a.Name)
+            && ActionSchedule.IsDue(a, WatchActions.LastSettledAt(projectRoot, a.Name), _startedAt, _clock.UtcNow, _zone));
+        if (due is null)
+            return true;
+        Start(due.Name, "schedule");
         return false;
+
+        void Start(string name, string trigger)
+        {
+            _besideActionName = name;
+            _besideAction = RunBesideAsync(name, trigger, notAgain);
+        }
+    }
+
+    /// <summary>The whole life of one action beside the poll: the spawn, its outcome (logged and
+    /// notified as in the poll), and for a request the delete of its file. Never throws: nobody
+    /// may be awaiting it.</summary>
+    private async Task RunBesideAsync(string name, string trigger, HashSet<string> notAgain)
+    {
+        var ran = false;
+        try
+        {
+            ran = (await SpawnActionAsync(name, trigger)).Ran;
+        }
+        catch (Exception ex)
+        {
+            log($"[action {name}] could not be run: {ex.Message}");
+        }
+
+        lock (_gate)
+        {
+            // Not past the worker's checks (an exit 2, say): no tight loop beside this run.
+            if (!ran)
+                notAgain.Add(name);
+            if (trigger == "manual" && !TryDeleteRequest(name))
+                _undeletedRequests.Add(name);
+        }
     }
 
     private bool TryDeleteRequest(string name)
@@ -475,7 +599,8 @@ public sealed class WatchLoop(
 
     // Deliberately no cancellation token: shutdown stops the loop (no new dispatch, no new poll),
     // never the in-flight worker — worker_timeout_minutes is its only bound.
-    private async Task RunOneAsync(ScannedCommand cmd)
+    // The token only stops new actions from starting beside the run.
+    private async Task RunOneAsync(ScannedCommand cmd, CancellationToken cancellationToken)
     {
         var title = cmd.Title ?? cmd.Id;
         log($"[{cmd.Id}] spawning worker");
@@ -484,16 +609,32 @@ public sealed class WatchLoop(
         args.AddRange(config.WorkerArgs);
 
         ProcessResult result;
-        IsDispatching = true;
+        _dispatching = true;
         try
         {
-            result = await processes.RunExecutableAsync(
+            var worker = processes.RunExecutableAsync(
                 config.WorkerCommand, args, projectRoot,
                 line => log($"[{cmd.Id}] {line}"), config.WorkerTimeout);
+
+            // While the worker runs: `tree: none` actions, one at a time, beside it. Requests are
+            // looked for every slice, due schedules at the start and then every interval_min.
+            var notAgain = new HashSet<string>();
+            DateTimeOffset? dueCheckedAt = null;
+            while (!worker.IsCompleted)
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    var checkDue = dueCheckedAt is not { } at || _clock.UtcNow - at >= config.IntervalMin;
+                    if (StartBesideAction(checkDue, notAgain))
+                        dueCheckedAt = _clock.UtcNow;
+                }
+                await Task.WhenAny(worker, Task.Delay(_besideSlice));
+            }
+            result = await worker;
         }
         finally
         {
-            IsDispatching = false;
+            _dispatching = false;
         }
 
         var after = PromptStatusScanner.ReadStatus(cmd.FilePath);

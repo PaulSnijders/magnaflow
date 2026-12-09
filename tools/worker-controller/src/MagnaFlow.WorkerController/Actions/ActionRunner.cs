@@ -82,6 +82,12 @@ public sealed class ActionRunner(
                     error($"{ActionsFile.PathFor(projectRoot)}: action '{name}': profile '{action.Profile}' is not a profile in agent.profiles of {ProjectConfig.ConfigPath(projectRoot)}");
                     return ExitCodes.UsageError;
                 }
+                // Beside a build only an agent that cannot write may run (docs/specs/concepts/actions.md).
+                if (action.TreeNone && !profile.ReadOnly)
+                {
+                    error($"{ActionsFile.PathFor(projectRoot)}: action '{name}': tree none on a prompt action needs a profile with access: read; profile '{action.Profile}' has access: write");
+                    return ExitCodes.UsageError;
+                }
                 // The action's own timeout_minutes wins, then the profile's, then the default.
                 var timeout = !action.TimeoutWritten && profile.TimeoutMinutes is { } minutes
                     ? TimeSpan.FromMinutes(minutes)
@@ -103,10 +109,13 @@ public sealed class ActionRunner(
             return ExitCodes.EnvironmentError;
         }
         var running = PromptScanner.Scan(projectRoot).FirstOrDefault(c => c.Cmd?.Status == CmdStatus.Running);
+        var cleanBefore = await git.IsWorkingTreeCleanAsync();
         var refusal = running is not null
             ? $"a command is running ({running.Id})"
-            : !await git.IsWorkingTreeCleanAsync() ? "the working tree is dirty" : null;
-        if (refusal is not null)
+            : !cleanBefore ? "the working tree is dirty" : null;
+        // A `tree: none` action does not touch the tree, so neither guard refuses it. Whether its
+        // own tree check (step 6) can say anything is decided here: only on a tree that was clean.
+        if (refusal is not null && !action.TreeNone)
         {
             var last = ActionLastRun.Load(projectRoot, name);
             (last with { RefusedAt = _now(), Refused = refusal }).Save(projectRoot, name);
@@ -150,7 +159,11 @@ public sealed class ActionRunner(
         } // flushed and closed before the tree is looked at
 
         // 6. A tree left dirty would make the worker refuse every next command.
-        if (result == "ok" && !await git.IsWorkingTreeCleanAsync())
+        // For `tree: none` only when the tree can be judged: it was clean before, and no command is
+        // running now (during a build the tree is the builder's).
+        var judge = !action.TreeNone
+            || (cleanBefore && !PromptScanner.Scan(projectRoot).Any(c => c.Cmd?.Status == CmdStatus.Running));
+        if (result == "ok" && judge && !await git.IsWorkingTreeCleanAsync())
             result = "failed (left the tree dirty)";
 
         // 7. Record.

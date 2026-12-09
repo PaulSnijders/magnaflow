@@ -149,6 +149,9 @@ public sealed class FakeProcessRunner : IProcessRunner
     public Func<string, IReadOnlyList<string>, ProcessResult>? OnRunExecutable;
     public Queue<ProcessResult> ExecutableResults = new();
 
+    /// <summary>For a run that stays in flight: the returned task is the process. Wins over the others.</summary>
+    public Func<string, IReadOnlyList<string>, Task<ProcessResult>>? OnRunExecutableAsync;
+
     public List<string> ShellCommands = [];
     public Queue<ProcessResult> ShellResults = new();
 
@@ -158,6 +161,8 @@ public sealed class FakeProcessRunner : IProcessRunner
     {
         ExecutableCalls.Add((executable, arguments));
         ExecutableTokens.Add(cancellationToken);
+        if (OnRunExecutableAsync is not null)
+            return OnRunExecutableAsync(executable, arguments);
         var result = OnRunExecutable?.Invoke(executable, arguments)
             ?? (ExecutableResults.Count > 0 ? ExecutableResults.Dequeue() : new ProcessResult(0, "", "", false));
         return Task.FromResult(result);

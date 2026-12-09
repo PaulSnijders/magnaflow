@@ -252,6 +252,28 @@ public class WatchLoopActionsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_wrong_tree_value_or_a_tree_none_prompt_without_a_profile_skips_the_action()
+    {
+        WriteActions("actions:\n  odd:\n    script: tools/x\n    tree: clean\n  bare:\n    prompt: Judge.\n    tree: none\n  gate:\n    prompt: Judge.\n    profile: gate\n    tree: none\n");
+
+        await Loop().PollOnceAsync();
+
+        Assert.Single(_log, l => l == "actions.yml: action 'odd': tree 'clean' must be none (or left out); action skipped");
+        Assert.Single(_log, l => l == "actions.yml: action 'bare': tree none on a prompt action needs a profile with access: read; action skipped");
+        Assert.DoesNotContain(_log, l => l.Contains("action 'gate'"));
+    }
+
+    [Fact]
+    public async Task Without_a_worker_run_a_tree_none_action_runs_in_the_poll_like_any_other()
+    {
+        WriteActions("actions:\n  gate:\n    script: tools/gate\n    every_minutes: 5\n    tree: none\n");
+
+        await Loop().PollOnceAsync();
+
+        Assert.Equal(["action gate schedule"], _events);
+    }
+
+    [Fact]
     public async Task A_bad_cron_skips_only_that_action_logged_once_per_edit()
     {
         WriteActions("actions:\n  nightly:\n    script: tools/n\n    at: \"00:30\"\n  weekly:\n    script: tools/w\n    cron: \"0 4 * * 9\"\n");

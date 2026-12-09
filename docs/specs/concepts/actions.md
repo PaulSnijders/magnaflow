@@ -39,6 +39,7 @@ actions:
   screen-board:
     every_minutes: 15
     profile: gate                    # optional, prompt only: an agent profile
+    tree: none                       # optional: it does not touch the working tree
     prompt: |
       Judge every new board item and comment on it.
 ```
@@ -65,13 +66,23 @@ actions:
   is an empty one or a name that is not a valid profile. The timeout is
   the action's own `timeout_minutes` when written, else the profile's,
   else 30.
+- `tree: none` (optional) says the action does not touch the working
+  tree: it changes no file, and does not commit, pull or push. The
+  [guards](#guards) then do not apply and mf-watch may run it
+  [beside a worker run](#when-an-action-runs). `none` is the only value;
+  anything else is invalid. A `prompt` action with `tree: none` needs a
+  `profile` whose `access` is `read`, so that writing is impossible and
+  not just promised; without a profile, or with a `write` one, the
+  action is invalid and the error says so. A `script` action is taken
+  at its word.
 - Validation is per action. An action that breaks a rule above is
   invalid on its own: mf-watch skips it, `mf-worker action` refuses
   that name with exit 2, and the cockpit shows its error in its row.
   The other actions are not affected. Only a file that does not parse
   as YAML, or has no `actions:` section, invalidates every action.
   One exception: mf-watch never reads `config.yml`, so it cannot tell
-  that a `profile` does not exist. It still starts that action, and
+  that a `profile` does not exist, or that the profile of a `tree: none`
+  action is not `read`. It still starts that action, and
   `mf-worker action` refuses it with exit 2 each time.
 - `.magnaflow/*` is gitignored, so a project that uses actions needs
   `!.magnaflow/actions.yml` in its `.gitignore`. A new project from the
@@ -84,7 +95,8 @@ mf-watch is the only scheduler, and it runs actions inside its poll,
 after dispatch and before the push
 ([one poll](../watch/mf-watch.md#one-poll)). Its loop is single-threaded,
 so an action never overlaps a worker run and needs no lock. Queued work
-waits for the next poll.
+waits for the next poll. The one exception is an action with
+`tree: none`, see "Beside a worker run" below.
 
 - **Manual**: the cockpit writes `.magnaflow/actions/<name>.request`
   (empty) and the wake file. Every poll runs each pending request once and
@@ -112,6 +124,12 @@ waits for the next poll.
   a schedule. A second pull decides whether it worked, see
   [git sync](../watch/mf-watch.md#git-sync). A project without that
   action keeps the plain conflict notification.
+- **Beside a worker run**, only with `tree: none`: while mf-watch waits
+  for a command's worker run, it starts such an action when it is
+  requested or due, by the same rules as above, one at a time. It does
+  not wait for the poll, and the poll does not wait for it
+  ([mf-watch](../watch/mf-watch.md#beside-a-worker-run)). Outside a
+  worker run it runs in the poll like any other action.
 - A due action shortens mf-watch's sleep to its due time. A refused
   action (below) is retried at the next regular poll, never in a tight
   loop.
@@ -190,6 +208,14 @@ After the run the worker checks the tree again. An action that leaves it
 dirty has failed: a dirty tree would make the worker refuse every next
 command.
 
+An action with `tree: none` is never refused by these guards: a
+`running` command and a dirty tree are not its business. Its check
+after the run applies only when the tree can be judged: it was clean
+before the action started, and no command is `running` when it ends.
+Then a dirty tree is `failed (left the tree dirty)` as for any action.
+During a build the tree is the builder's, and nothing is concluded from
+it.
+
 ## What an action may do
 
 Anything a human could do in the working copy. It may commit. Pushing
@@ -202,6 +228,12 @@ a rebase conflict or triage that writes nothing to the tree. A prompt
 action that reads text from outside the team (board items, user
 feedback) gets a `read` [profile](agent-profiles.md), so that text
 cannot make it do what the builder can.
+
+An action with `tree: none` may do none of this: no file in the working
+copy, no commit, no pull, no push. It works somewhere else, such as a
+board. For a prompt the `read` profile enforces the first part. For a
+script nothing is checked during a build: a script that writes anyway
+puts its changes into the builder's commit.
 
 ## Files
 
@@ -234,4 +266,4 @@ whose subject starts with none of the given prefixes, so an action's own
 commits and bookkeeping do not count as work.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Actions/, tools/worker-controller/src/MagnaFlow.WorkerController/Commands/ActionCommand.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Actions/, tools/mf-watch/src/MagnaFlow.MfWatch/Watch/WatchLoop.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Actions/, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/ActionsEndpoints.cs
-Why: decisions/0019-actions-run-by-watch.md, decisions/0025-agent-profiles-per-project.md
+Why: decisions/0019-actions-run-by-watch.md, decisions/0025-agent-profiles-per-project.md, decisions/0026-tree-none-actions-beside-the-worker.md

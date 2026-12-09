@@ -31,7 +31,9 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    check that the agent is available. With `profile:` the agent gets
    that [profile](../concepts/agent-profiles.md)'s argv in place of
    `agent.args`; a profile that is not in `agent.profiles` gives exit 2,
-   naming the action and the profile. A `script` action does not need
+   naming the action and the profile. So does a
+   [`tree: none`](../concepts/actions.md#the-file) prompt action whose
+   profile is not `access: read`. A `script` action does not need
    `config.yml`, but its script must resolve; a script that is not found
    gives exit 2, listing the paths tried.
 3. Guards: a `running` command in the lane, or a dirty tree, refuses with
@@ -39,6 +41,8 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    `refused`) and to stdout as exactly one line, `refused: <reason>`
    (`a command is running (<id>)` or `the working tree is dirty`).
    mf-watch reads that line. Nothing is logged to the action log.
+   An action with `tree: none` is not refused by either guard; the
+   worker only notes whether the tree was clean, for step 6.
 4. Condition, only with `--trigger schedule` and a `condition` in the
    definition: open the log block (header), resolve the condition like a
    script and run it in the project root with argv `condition_args` and
@@ -56,7 +60,9 @@ mf-worker action <name> [--project <path>] [--trigger manual|schedule|conflict]
    resume. Stdout first gets `action <name> (<trigger>): started`.
    Output is appended to the action log as it arrives, and a script's
    output is echoed to stdout too. A prompt echoes only its final text.
-6. Check the tree. Dirty means failed.
+6. Check the tree. Dirty means failed. For an action with `tree: none`
+   the check is made only when the tree was clean in step 3 and no
+   command is `running` now; otherwise the result of step 5 stands.
 7. Write the result line to the log and the run to `last.yml`, and the
    result to stdout as `action <name>: <result> — <seconds>s`.
 
@@ -68,10 +74,10 @@ Subset of [design](../concepts/design.md#shared-conventions):
 |---|---|
 | 0 | ran, result `ok`; or skipped by its condition (`skipped: condition`) |
 | 1 | ran, result `failed` or `timeout`; or a condition error (`skipped: condition error (…)`) |
-| 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action, unknown `profile` |
-| 3 | refused, nothing ran: a command is `running`, or the tree is dirty |
+| 2 | usage error, `actions.yml` missing or not parsing, unknown name, this action invalid, `config.yml` invalid for a prompt action, unknown `profile`, `tree: none` on a prompt whose profile is not `read` |
+| 3 | refused, nothing ran: a command is `running`, or the tree is dirty (never for `tree: none`) |
 | 4 | git or agent unavailable |
 
 mf-watch relies on these meanings.
 
-Why: decisions/0019-actions-run-by-watch.md
+Why: decisions/0019-actions-run-by-watch.md, decisions/0026-tree-none-actions-beside-the-worker.md

@@ -8,7 +8,7 @@ namespace MagnaFlow.MfCockpit.Actions;
 
 /// <summary>One action as the Actions card shows it. Schedule is display text: `every N min`,
 /// `daily HH:mm`, `cron &lt;expr&gt;` or `manual`, followed by ` · if &lt;condition&gt;` when the action
-/// has one and ` · profile &lt;name&gt;` when it runs under an agent profile. An invalid action has its problems in Error (joined by "; ") and an empty Kind and
+/// has one, ` · profile &lt;name&gt;` when it runs under an agent profile and ` · no tree` for `tree: none`. An invalid action has its problems in Error (joined by "; ") and an empty Kind and
 /// Schedule.</summary>
 public sealed record ActionLite(string Name, string? Description, string Kind, string Schedule, string? Error = null);
 
@@ -57,7 +57,7 @@ public static class ActionsFileLite
             return (null, "no 'actions:' section");
 
         // Read once, and only when an action names a profile.
-        HashSet<string>? profileNames = null;
+        Dictionary<string, bool>? profileReadOnly = null;
 
         var result = new List<ActionLite>();
         foreach (var (name, a) in actions)
@@ -97,10 +97,17 @@ public static class ActionsFileLite
                 Problem("profile", "is only for a prompt action");
             else if (a?.Profile is not null)
             {
-                profileNames ??= [.. ProjectConfigReader.ReadAgentProfiles(projectRoot).Profiles.Select(p => p.Name)];
-                if (!profileNames.Contains(a.Profile.Trim()))
+                profileReadOnly ??= ProjectConfigReader.ReadAgentProfiles(projectRoot).Profiles.ToDictionary(p => p.Name, p => p.ReadOnly);
+                if (!profileReadOnly.TryGetValue(a.Profile.Trim(), out var readOnly))
                     Problem("profile", $"'{a.Profile.Trim()}' is not a profile in agent.profiles of .magnaflow/config.yml");
+                else if (a.Tree?.Trim() == "none" && !readOnly)
+                    Problem("tree", $"none on a prompt action needs a profile with access: read; profile '{a.Profile.Trim()}' has access: write");
             }
+            var treeNone = a?.Tree is not null && a.Tree.Trim() == "none";
+            if (a?.Tree is not null && !treeNone)
+                Problem("tree", $"'{a.Tree.Trim()}' must be none (or left out)");
+            else if (treeNone && hasPrompt && !hasScript && string.IsNullOrWhiteSpace(a?.Profile))
+                Problem("tree", "none on a prompt action needs a profile with access: read");
             var description = string.IsNullOrWhiteSpace(a?.Description) ? null : a.Description.Trim();
             if (problems.Count > 0)
             {
@@ -116,6 +123,8 @@ public static class ActionsFileLite
                 schedule += $" · if {a.Condition.Trim()}";
             if (a.Profile is not null)
                 schedule += $" · profile {a.Profile.Trim()}";
+            if (treeNone)
+                schedule += " · no tree";
             result.Add(new ActionLite(name, description, hasScript ? "script" : "prompt", schedule));
         }
 
@@ -162,6 +171,7 @@ public static class ActionsFileLite
         public string? Condition { get; set; }
         public List<string>? ConditionArgs { get; set; }
         public string? Profile { get; set; }
+        public string? Tree { get; set; }
     }
 
     private sealed class LastDto

@@ -81,6 +81,43 @@ public class ActionsApiIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Tree_none_shows_after_the_schedule_and_needs_a_read_profile_on_a_prompt()
+    {
+        _project.WriteFile(".magnaflow/config.yml", "agent:\n  profiles:\n    gate:\n      access: read\n    builder:\n      access: write\n");
+        WriteActions("""
+            actions:
+              gate:
+                prompt: Judge.
+                every_minutes: 5
+                profile: gate
+                tree: none
+              clock:
+                script: tools/clock
+                tree: none
+              bare:
+                prompt: Judge.
+                tree: none
+              writer:
+                prompt: Judge.
+                profile: builder
+                tree: none
+              odd:
+                script: tools/x
+                tree: clean
+            """);
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+
+        var dto = await client.GetFromJsonAsync<ActionsDto>("/api/projects/proj/actions");
+
+        Assert.Equal(("every 5 min · profile gate · no tree", null), (dto!.Actions[0].Schedule, dto.Actions[0].Error));
+        Assert.Equal(("manual · no tree", null), (dto.Actions[1].Schedule, dto.Actions[1].Error));
+        Assert.Equal("tree none on a prompt action needs a profile with access: read", dto.Actions[2].Error);
+        Assert.Equal("tree none on a prompt action needs a profile with access: read; profile 'builder' has access: write", dto.Actions[3].Error);
+        Assert.Equal("tree 'clean' must be none (or left out)", dto.Actions[4].Error);
+    }
+
+    [Fact]
     public async Task Without_actions_yml_the_list_says_so()
     {
         using var factory = Factory();
