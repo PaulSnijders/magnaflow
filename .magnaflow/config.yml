@@ -8,6 +8,13 @@ agent:
   # bypassPermissions pre-grants everything; the repo is in git, so file
   # damage is recoverable. Not covered: anything outside the repo.
   args: ["--permission-mode", "bypassPermissions"]
+  # What the cockpit chat may do (docs/specs/concepts/agent-profiles.md):
+  # read-only inside this repo, no shell, no MCP servers. CLAUDE.md is not
+  # loaded under these flags, so the instructions tell the chat to read it.
+  profiles:
+    chat:
+      access: read
+      instructions: docs/agents/chat.md
 build:
   commands:
     - dotnet build tools/worker-controller/WorkerController.slnx
