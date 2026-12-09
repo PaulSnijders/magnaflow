@@ -83,6 +83,13 @@ else: a `write` profile is the builder with other instructions.
 - `--restricted` needs Claude Code 2.1.248 or later. An older version
   stops on the unknown option, so the run fails instead of running
   unprotected.
+- `--restricted` does not load the project's `CLAUDE.md` (checked with
+  the chat's flags on Claude Code 2.1.340: a question only the root
+  `CLAUDE.md` answers was not answered, and without `--restricted` it
+  was). A `read` profile that needs the project's conventions therefore
+  names an `instructions` file that tells the agent to read `CLAUDE.md`
+  (and `docs/CLAUDE.md`) first; this repo's `chat` profile does so with
+  `docs/agents/chat.md`.
 
 ## What a `read` profile guarantees {#guarantees}
 

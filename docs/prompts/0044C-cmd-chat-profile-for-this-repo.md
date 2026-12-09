@@ -1,9 +1,10 @@
 ---
 title: "A chat profile for the MagnaFlow repo itself"
-status: ready
+status: done
 created: 2026-12-09
 specs:
   - docs/specs/concepts/agent-profiles.md
+attempts: 1
 ---
 
 ## Context
