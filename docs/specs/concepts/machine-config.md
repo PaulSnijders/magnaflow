@@ -137,6 +137,8 @@ hooks:                         # optional
 release:                       # optional, see release.md
   environments: [...]
   steps: [...]
+apps:                          # optional, see below: one key per app, never read by MagnaFlow
+  thething: {...}
 ```
 
 | Section | mf-worker | mf-run | mf-cockpit |
@@ -151,6 +153,7 @@ release:                       # optional, see release.md
 | `run.stable` | only "is it there?": decides whether `mf-run promote` is spawned | the whole block, validated, including the `after_promote` hook it runs after a successful promote, see [mf-run](../run/mf-run.md#stable-instance) | the stable row of the Run card |
 | `hooks` | `after_run` and `timeout_minutes`, see below | ignored | ignored (a known key: no warning in the config editor) |
 | `release` | ignored | ignored | the release card on the dashboard and its endpoint, validated per item, see [release](release.md) |
+| `apps` | ignored | ignored | served as-is, one key per request, by the endpoint below; never validated beyond its shape (a known key: no warning in the config editor) |
 
 ### Hooks {#hooks}
 
@@ -177,6 +180,57 @@ owned by the tool that runs it:
   `after_promote` script fails mf-run's validation (exit 2 on every
   verb).
 - There are no hooks before a run, per phase or for actions.
+
+### Apps {#apps}
+
+An app that serves a project (The Thing, one instance per target
+repository) keeps its settings for that project in the project's git,
+under `apps.<key>`. MagnaFlow never interprets them: mf-worker and
+mf-run ignore the section, the cockpit only passes one key through.
+No secrets go in it: it is in git, so a key or token stays in the app's
+own machine-local settings.
+
+```yaml
+apps:
+  thething:
+    grens: standaard
+    bells: { Beoordelen: gate-pm, Plan: gate-plan }
+    gates: { pm: true, tech: true }
+```
+
+`GET /api/projects/{name}/apps/{key}` returns `apps.<key>` as JSON
+(no auth of its own, as for every cockpit endpoint). The cockpit reads
+`config.yml` fresh on every request and keeps nothing between requests.
+There is no write endpoint: the section is edited in the config editor
+or in git.
+
+| Case | Status | Body |
+|---|---|---|
+| unknown project | 404 | none (as the release endpoint) |
+| `key` does not match `[a-z0-9][a-z0-9-]*` | 400 | `{ "error": … }` |
+| no `config.yml`, no `apps:`, no `apps.<key>`, or either is empty (`apps:` / `thething:` with no value) | 404 | `{ "error": "no apps.<key>" }` |
+| the file does not parse as YAML; its root, `apps` or `apps.<key>` is not a mapping | 422 | `{ "error": … }`, short |
+| otherwise | 200 | `apps.<key>` as a JSON object; other keys under `apps:` are never returned |
+
+The JSON follows the YAML 1.2 core schema, so an app gets the types it
+wrote:
+
+- Mappings become objects and sequences arrays, at any depth. Keys are
+  their text, always strings.
+- Only a plain (unquoted) scalar is typed: `true`/`false` (also
+  `True`, `TRUE`, …) become booleans; `null`, `~` or nothing become
+  null; integers (decimal, `0x…`, `0o…`) and floats (`1.5`, `1e3`)
+  become numbers.
+- Everything else is a string: every quoted or block scalar (`"true"`
+  stays the string `"true"`), `.inf`/`.nan` (JSON has no such number),
+  and an integer too large for a 64-bit number.
+- Aliases are followed; explicit tags (`!!str`, `!foo`) are ignored, so
+  the rules above decide.
+
+What is inside `apps.<key>` belongs to the app: the cockpit never
+checks it beyond being a mapping.
+
+Why: decisions/0029-apps-section-served-as-is.md
 
 ### Path-scoped commands
 
@@ -240,4 +294,4 @@ profile.
 DRAFT: generated from code, not human-reviewed.
 
 Code: tools/worker-controller/src/MagnaFlow.WorkerController/Agents/AgentProfiles.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Agents/AgentProfiles.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs
-Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md, prompts/0046-cmd-hooks-after-run-and-promote.md
+Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md, prompts/0046-cmd-hooks-after-run-and-promote.md, decisions/0029-apps-section-served-as-is.md
