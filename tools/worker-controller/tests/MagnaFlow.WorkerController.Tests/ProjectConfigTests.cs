@@ -36,6 +36,57 @@ public class ProjectConfigTests : IDisposable
     }
 
     [Fact]
+    public void Load_IgnoresAnAppsSection_SameConfigAsWithoutIt()
+    {
+        // machine-config.md#apps: the reserved apps: section is for apps that serve the project;
+        // mf-worker never reads it, so it must load exactly as the same file without it.
+        const string baseYaml = """
+            build:
+              command: make
+            test:
+              commands:
+                - make test
+                - run: npm --prefix web test
+                  paths: [web/]
+            defaults:
+              max_attempts: 4
+            agent:
+              command: claude
+              args: [--verbose]
+            run:
+              services:
+                - name: web
+                  command: bin/web
+            hooks:
+              timeout_minutes: 7
+
+            """;
+        const string apps = """
+            apps:
+              thething:
+                grens: standaard
+                bells: { Beoordelen: gate-pm, Plan: gate-plan }
+                gates: { pm: true, tech: false }
+                lanes:
+                  - name: a
+                    on: [true, false]
+                  - [1, 2, { deep: yes }]
+              other: [x, y]
+            """;
+
+        _project.WriteFile(".magnaflow/config.yml", baseYaml);
+        var (without, withoutError) = ProjectConfig.Load(_project.Root);
+        _project.WriteFile(".magnaflow/config.yml", baseYaml + apps);
+        var (with, withError) = ProjectConfig.Load(_project.Root);
+
+        Assert.Null(withoutError);
+        Assert.Null(withError);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(without), System.Text.Json.JsonSerializer.Serialize(with));
+        Assert.Equal(4, with!.MaxAttempts);
+        Assert.Equal(2, with.TestCommands.Count);
+    }
+
+    [Fact]
     public void Load_AppliesDefaultsForOptionalSections()
     {
         _project.WriteFile(".magnaflow/config.yml",

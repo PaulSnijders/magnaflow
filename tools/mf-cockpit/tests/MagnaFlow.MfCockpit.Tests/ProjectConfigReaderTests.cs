@@ -114,6 +114,15 @@ public class ProjectConfigReaderTests
     }
 
     [Fact]
+    public void Validate_AppsIsAKnownTopLevelKey()
+    {
+        var (warnings, error) = ProjectConfigReader.Validate(
+            "build:\n  command: x\napps:\n  thething:\n    gates: { pm: true }\n    lanes: [a, b]\n");
+        Assert.Empty(warnings);
+        Assert.Null(error);
+    }
+
+    [Fact]
     public void Validate_UnknownTopLevelKeyIsAWarningNotARejection()
     {
         var (warnings, error) = ProjectConfigReader.Validate("build:\n  command: x\nsome_future_tool:\n  flag: true\n");

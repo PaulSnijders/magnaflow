@@ -1,11 +1,11 @@
 ---
 title: "Config: a reserved apps: section, served as-is by the cockpit"
-status: ready
+status: done
 created: 2026-12-14
 specs:
   - docs/specs/concepts/machine-config.md
   - docs/specs/cockpit/config.md
-attempts: 0
+attempts: 1
 ---
 
 ## Context

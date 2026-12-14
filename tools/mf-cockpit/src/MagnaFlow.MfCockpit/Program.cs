@@ -99,6 +99,7 @@ app.MapCommandsApi();
 app.MapWatchApi();
 app.MapActionsApi();
 app.MapReleaseApi();
+app.MapAppsApi();
 app.MapSpecsApi();
 app.MapEventsApi();
 app.MapChatApi();

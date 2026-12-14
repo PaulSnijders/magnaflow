@@ -25,6 +25,8 @@ run:
   services: [...]                   # optional, below
   stable: {...}                     # optional, below
 hooks: {...}                        # optional, below
+release: {...}                      # optional, below
+apps: {...}                         # optional, below
 ```
 
 ## `build` and `test`
@@ -367,3 +369,19 @@ order: a step button is disabled only while a step runs or no watcher
 does. A step's script must itself refuse what cannot be done (going
 live with the commit production already runs), and say why in its
 output: the card shows the last line of the run's log.
+
+## `apps`
+
+Optional, reserved for apps that serve this project (one key per app,
+e.g. `apps.thething`). Every MagnaFlow tool ignores what is inside; the
+cockpit only serves one key as JSON at
+`GET /api/projects/<name>/apps/<key>` (`key` is `[a-z0-9][a-z0-9-]*`;
+404 when absent, 422 when it is not a mapping). Plain YAML values keep
+their type (`true`, `3`); quoted ones stay strings. No secrets: the file
+is in git, so keys and tokens stay in the app's own machine settings.
+
+```yaml
+apps:
+  thething:
+    gates: { pm: true, tech: true }
+```

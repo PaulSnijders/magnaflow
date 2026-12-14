@@ -32,6 +32,44 @@ public class RunConfigTests
     }
 
     [Fact]
+    public void AnAppsSectionIsIgnored_SameConfigAsWithoutIt()
+    {
+        // machine-config.md#apps: mf-run never reads the reserved apps: section.
+        const string baseYaml = """
+            run:
+              services:
+                - name: web
+                  command: bin/web
+                  args: ["--urls", "http://0.0.0.0:5000"]
+                  url: http://localhost:5000
+
+            """;
+        const string apps = """
+            apps:
+              thething:
+                grens: standaard
+                bells: { Beoordelen: gate-pm, Plan: gate-plan }
+                gates: { pm: true, tech: false }
+                lanes:
+                  - name: a
+                    on: [true, false]
+                  - [1, 2, { deep: yes }]
+              other: [x, y]
+            """;
+
+        using var project = new TempProject();
+        project.WriteConfig(baseYaml);
+        var (without, withoutError) = RunConfig.Load(project.Root);
+        project.WriteConfig(baseYaml + apps);
+        var (with, withError) = RunConfig.Load(project.Root);
+
+        Assert.Null(withoutError);
+        Assert.Null(withError);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(without), System.Text.Json.JsonSerializer.Serialize(with));
+        Assert.Equal("web", Assert.Single(with!.Services).Name);
+    }
+
+    [Fact]
     public void ParsesAllFields()
     {
         using var project = new TempProject();

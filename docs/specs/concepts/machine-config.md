@@ -230,6 +230,23 @@ wrote:
 What is inside `apps.<key>` belongs to the app: the cockpit never
 checks it beyond being a mapping.
 
+Edge cases, as implemented:
+
+- An empty file, or one with only comments, is "no `config.yml`"
+  (404). "Empty" means a plain null (`apps:`, `~`, `null`); a quoted
+  `""` is a string and so not a mapping (422). An empty mapping is
+  not empty: `apps: {}` has no key (404), `thething: {}` is `{}` (200).
+- 422 also covers a duplicate key anywhere in the file and a key that
+  is not a scalar anywhere inside `apps.<key>`. Its error is
+  `config.yml is not valid YAML (line L, column C)` without the
+  parser's own message, or `<path> is not a mapping`.
+- Only the first YAML document of the file counts.
+- An integer becomes a 64-bit JSON integer, a float a double: `1e3`
+  is `1000`, `+5` is `5`, `007` is `7`. A float that overflows
+  (`1e999`), a hex or octal value above the 64-bit maximum and a
+  signed hex value (`-0x1F`) stay strings. An explicit tag on a plain
+  scalar is ignored, so `!!str 1` is the number `1`.
+
 Why: decisions/0029-apps-section-served-as-is.md
 
 ### Path-scoped commands
@@ -293,5 +310,5 @@ profile.
 
 DRAFT: generated from code, not human-reviewed.
 
-Code: tools/worker-controller/src/MagnaFlow.WorkerController/Agents/AgentProfiles.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Agents/AgentProfiles.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs
+Code: tools/worker-controller/src/MagnaFlow.WorkerController/Agents/AgentProfiles.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Agents/AgentProfiles.cs, tools/mf-watch/src/MagnaFlow.MfWatch/Config/WatchConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/CockpitConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/MagnaflowYmlAppender.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/ProjectConfig.cs, tools/worker-controller/src/MagnaFlow.WorkerController/Config/CheckCommand.cs, tools/mf-run/src/MagnaFlow.MfRun/Config/RunConfig.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/AppsEndpoints.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/YamlToJson.cs
 Why: decisions/0012-one-machine-config.md, prompts/0037-cmd-worker-path-scoped-checks.md, decisions/0025-agent-profiles-per-project.md, prompts/0046-cmd-hooks-after-run-and-promote.md, decisions/0029-apps-section-served-as-is.md
