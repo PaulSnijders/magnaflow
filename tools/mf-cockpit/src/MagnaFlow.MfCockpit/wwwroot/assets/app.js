@@ -111,16 +111,18 @@ export function live(opts) {
   // still waiting on its previous one, and each of those can be a process spawn. Dropping the
   // extras loses nothing: the refetch already in flight reads the current state anyway.
   const inFlight = new Set();
-  function runHandler(h) {
+  // `evt` is the SSE event that triggered the refetch (undefined for a poll or a return to the
+  // page), so a handler on a page without a project filter can tell which project it is about.
+  function runHandler(h, evt) {
     if (h.guard && h.guard()) { if (h.onGuardedSkip) h.onGuardedSkip(); return; }
     if (inFlight.has(h)) return;
     inFlight.add(h);
     let pending;
-    try { pending = Promise.resolve(h.refetch()); } catch { inFlight.delete(h); return; }
+    try { pending = Promise.resolve(h.refetch(evt)); } catch { inFlight.delete(h); return; }
     pending.then(markUpdated, () => {}).finally(() => inFlight.delete(h));
   }
 
-  function refetchAll() { handlers.forEach(runHandler); }
+  function refetchAll() { handlers.forEach((h) => runHandler(h)); }
 
   function startPolling() {
     if (pollTimer !== null) return;
@@ -158,7 +160,7 @@ export function live(opts) {
       try { evt = JSON.parse(e.data); } catch { return; }
       if (evt.kind === "ping") return; // heartbeat: traffic only, no refetch
       if (project && evt.project && evt.project !== project) return;
-      handlers.filter((h) => h.kind === evt.kind).forEach(runHandler);
+      handlers.filter((h) => h.kind === evt.kind).forEach((h) => runHandler(h, evt));
     };
     source.onerror = () => {
       drop();

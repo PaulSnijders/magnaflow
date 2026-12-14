@@ -36,6 +36,10 @@ public static class ActionsFileLite
 
     public static string LogPath(string projectRoot, string name) => Path.Combine(Directory(projectRoot), $"{name}.log");
 
+    /// <summary>A run is requested and not yet over: mf-watch deletes the request file only when the
+    /// run has ended, so this covers waiting and running.</summary>
+    public static bool IsPending(string projectRoot, string name) => File.Exists(RequestPath(projectRoot, name));
+
     /// <summary>Null actions with a null error: no file. Null actions with an error: it does not parse.
     /// Otherwise every action in file order, an invalid one with its Error set: validation is per action.</summary>
     public static (IReadOnlyList<ActionLite>? Actions, string? Error) Load(string projectRoot)

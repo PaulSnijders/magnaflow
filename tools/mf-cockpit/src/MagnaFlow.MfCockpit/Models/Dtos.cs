@@ -263,3 +263,18 @@ public sealed record ActionLastDto(string? RunAt, string? Trigger, string? Resul
 
 /// <summary>One file in the scratchpad file drop (docs/specs/cockpit/scratchpad.md#files).</summary>
 public sealed record ScratchpadFileDto(string Name, long Size, string UploadedAt);
+
+/// <summary>GET /api/projects/{name}/release (docs/specs/concepts/release.md#endpoint). The field
+/// names are a contract a project's own app reads. A project without `release:` gets only
+/// `{ "configured": false }`, not this shape.</summary>
+public sealed record ReleaseDto(bool Configured, string? Error, bool Watcher, bool Busy,
+    IReadOnlyList<ReleaseEnvironmentDto> Environments, IReadOnlyList<ReleaseStepDto> Steps);
+
+public sealed record ReleaseEnvironmentDto(string? Name, string? Label, string? Url, string? Link, string? Error, ReleaseHealthDto? Health);
+
+public sealed record ReleaseHealthDto(bool Reachable, int? Status, string? Reason, System.Text.Json.JsonElement? Body);
+
+public sealed record ReleaseStepDto(string? Action, string? Label, string? From, string? To, string Confirm, string? Error,
+    bool Pending, ReleaseLastDto? Last, string? LastLine);
+
+public sealed record ReleaseLastDto(string? RunAt, string? Trigger, string? Result, int? DurationSeconds);

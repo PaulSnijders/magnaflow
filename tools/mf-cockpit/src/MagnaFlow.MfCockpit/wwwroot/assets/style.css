@@ -821,6 +821,64 @@ a.btn { display: inline-block; text-decoration: none; }
   .projects-table .cell-project { width: 40%; }
 }
 
+/* Release card (docs/specs/cockpit/index.md#release): environment boxes in config order with the
+   step buttons on the arrows between them. Status colours only: done = reachable/ok, aborted =
+   unreachable/failed. Below 700 px the chain stacks vertically and the arrows turn down/up. */
+.release-card h2 a { color: inherit; }
+.release-chain {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.release-env {
+  flex: 1 1 0;
+  min-width: 8rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 0.55rem 0.75rem;
+}
+.release-env.invalid { border-color: var(--status-aborted); }
+.release-env.invalid strong { display: block; }
+.release-env-head { display: flex; align-items: center; gap: 0.45rem; }
+.release-env-head a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.release-env-state { margin-top: 0.3rem; font-size: 0.85rem; }
+.release-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-aborted);
+  flex-shrink: 0;
+}
+.release-dot.ok { background: var(--status-done); }
+.release-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 0 0 auto;
+  max-width: 11rem;
+}
+.release-step { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; }
+.release-step-state { display: flex; flex-direction: column; font-size: 0.8rem; max-width: 11rem; }
+.release-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.release-ok { color: var(--status-done); }
+.release-arrow { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+.release-arrow.fwd::before, .release-arrow.plain::before { content: "→"; }
+.release-arrow.back::before { content: "←"; }
+.release-invalid { margin: 0.75rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
+@media (max-width: 699px) {
+  .release-chain { flex-direction: column; align-items: stretch; overflow-x: visible; }
+  .release-env { min-width: 0; }
+  .release-link { flex-direction: row; justify-content: center; max-width: none; }
+  .release-step { flex-direction: row; gap: 0.5rem; text-align: left; }
+  .release-step-state { max-width: 12rem; }
+  .release-arrow.fwd::before, .release-arrow.plain::before { content: "↓"; }
+  .release-arrow.back::before { content: "↑"; }
+}
+
 /* Changes page (docs/specs/cockpit/changes.md): file rows that open to a unified diff. The diff
    look is design.md's: monospace, two number gutters, added and removed lines tinted with the done
    and aborted colours, hunk and header lines muted. */

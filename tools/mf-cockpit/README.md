@@ -134,6 +134,16 @@ why: [`docs/decisions/0011-cockpit-watch-toggle.md`](../../docs/decisions/0011-c
 Live updates come over one SSE endpoint (`/api/events`): project + coarse
 kind only, clients re-fetch.
 
+**Release card.** A project with a `release:` section in its
+`.magnaflow/config.yml` gets a card on `index.html`: its environments in
+order, each with a reachability dot and the short commit from
+`GET <url>/health`, and its steps as buttons on the arrows between them.
+A step is one of the project's actions, started (after a confirm) through
+the ordinary actions run request; the card checks nothing else, the
+step's script is the guard. `GET /api/projects/<name>/release` serves the
+same data (health probed on every request, 2 s each, no cache) for the
+project's own app ([spec](../../docs/specs/concepts/release.md)).
+
 ## What it writes
 
 Every write is a button click, guarded on the server (409/400 when the

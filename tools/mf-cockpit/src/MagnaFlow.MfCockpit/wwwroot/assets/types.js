@@ -171,6 +171,48 @@
  */
 
 /**
+ * @typedef {object} ReleaseHealth  one environment's GET <url>/health (concepts/release.md#health)
+ * @property {boolean} reachable
+ * @property {number | null} status
+ * @property {string | null} reason
+ * @property {Record<string, any> | null} body
+ */
+
+/**
+ * @typedef {object} ReleaseEnvironment
+ * @property {string | null} name
+ * @property {string | null} label
+ * @property {string | null} url
+ * @property {string | null} link
+ * @property {string | null} error
+ * @property {ReleaseHealth | null} health
+ */
+
+/**
+ * @typedef {object} ReleaseStep
+ * @property {string | null} action
+ * @property {string | null} label
+ * @property {string | null} from
+ * @property {string | null} to
+ * @property {string} confirm
+ * @property {string | null} error
+ * @property {boolean} pending
+ * @property {{runAt: string | null, trigger: string | null, result: string | null, durationSeconds: number | null} | null} last
+ * @property {string | null} lastLine
+ */
+
+/**
+ * @typedef {object} ReleaseStatus  GET /api/projects/{name}/release (concepts/release.md#endpoint);
+ * a project without `release:` answers only `{configured: false}`.
+ * @property {boolean} configured
+ * @property {string | null} [error]
+ * @property {boolean} [watcher]
+ * @property {boolean} [busy]
+ * @property {ReleaseEnvironment[]} [environments]
+ * @property {ReleaseStep[]} [steps]
+ */
+
+/**
  * @typedef {object} NewProjectInfo  GET /api/new-project
  * @property {string | null} root
  * @property {string[]} templates

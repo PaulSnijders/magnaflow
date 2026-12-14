@@ -94,5 +94,5 @@ phase and the attempt.
 
 | Read | When |
 |---|---|
-| [config.md](config.md) | editing `.magnaflow/config.yml`: build/test commands, agent, agent profiles, `run.services`, `run.stable`, hooks |
+| [config.md](config.md) | editing `.magnaflow/config.yml`: build/test commands, agent, agent profiles, `run.services`, `run.stable`, hooks, the release chain |
 | [actions.md](actions.md) | creating, changing or debugging an action in `.magnaflow/actions.yml` |

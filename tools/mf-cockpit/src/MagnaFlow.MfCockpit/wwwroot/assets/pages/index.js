@@ -14,6 +14,8 @@ import "../keynav.js";
 /** @typedef {import("../types.js").NewProjectInfo} NewProjectInfo */
 /** @typedef {import("../types.js").BrowseListing} BrowseListing */
 /** @typedef {import("../types.js").AddProjectResult} AddProjectResult */
+/** @typedef {import("../types.js").ReleaseStatus} ReleaseStatus */
+/** @typedef {import("../types.js").ReleaseStep} ReleaseStep */
 /** @typedef {{text: string, cls?: string, title?: string}} Cell */
 
 const state = {
@@ -23,6 +25,9 @@ const state = {
   /** Branch cell per project, fetched after the table. @type {Record<string, Cell>} */
   branchFor: {},
   /** @type {LiveState | null} */ live: null,
+  /** Release card per project (index.md#release), fetched per project after the table; a
+   * `configured: false` answer is kept too, so it renders no card. @type {Record<string, ReleaseStatus>} */
+  release: {},
 };
 
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -48,6 +53,45 @@ async function load() {
   // Slow half, fetched separately per project so an expensive `git status` never delays the fast
   // counts/attention data above. mf-run is not queried here (index.md "Projects table").
   projects.forEach((p) => loadGitBranch(p.name));
+  // Release cards: fetched once per project here (later by their own events and the 15 s timer),
+  // so a lane event never re-probes every environment.
+  projects.filter((p) => !(p.name in state.release)).forEach((p) => loadRelease(p.name));
+}
+
+// One fetch per project at a time; an event during a fetch runs it once more afterwards, so the
+// card always ends on the state after the last event.
+/** @type {Map<string, boolean>} project → "again after this one" */
+const releaseInFlight = new Map();
+async function loadRelease(/** @type {string} */ name) {
+  if (releaseInFlight.has(name)) { releaseInFlight.set(name, true); return; }
+  releaseInFlight.set(name, false);
+  try {
+    do {
+      releaseInFlight.set(name, false);
+      try {
+        state.release[name] = /** @type {ReleaseStatus} */ (await Cockpit.api(`/api/projects/${encodeURIComponent(name)}/release`));
+        rerender();
+      } catch {
+        // Keep the last answer; a project that never answered gets no card.
+      }
+    } while (releaseInFlight.get(name));
+  } finally {
+    releaseInFlight.delete(name);
+  }
+}
+
+/** Every card that is configured: the 15 s timer and a refetch without an event. */
+function loadConfiguredReleases() {
+  Object.entries(state.release).filter(([, r]) => r.configured).forEach(([name]) => loadRelease(name));
+}
+
+/** An `actions` or `run` event refetches its own project's card only, configured or not. */
+function onReleaseEvent(/** @type {{project?: string} | undefined} */ evt) {
+  if (evt && evt.project) {
+    if (state.projects && state.projects.some((p) => p.name === evt.project)) loadRelease(evt.project);
+  } else {
+    loadConfiguredReleases();
+  }
 }
 
 async function loadGitBranch(/** @type {string} */ name) {
@@ -388,6 +432,136 @@ function AddProjectDialog({ open, onClose }) {
     <//>`;
 }
 
+// ---- Release cards (index.md#release) ----
+
+const NO_WATCHER = "no watcher runs for this project: nothing would pick the request up";
+
+/** `dd-MM HH:mm` in local time. */
+function shortTime(/** @type {string | null} */ iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const p = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** One environment box: label (link), reachability dot, short commit or the reason. */
+function EnvBox({ env }) {
+  if (env.error) {
+    return html`<div class="release-env invalid">
+      <strong>${env.name || "?"}</strong>
+      <span class="action-error">${env.error}</span>
+    </div>`;
+  }
+  const h = env.health;
+  const commit = h && h.body && typeof h.body.commit === "string" ? h.body.commit.slice(0, 7) : "";
+  return html`<div class="release-env">
+    <div class="release-env-head">
+      <span class=${"release-dot" + (h && h.reachable ? " ok" : "")} title=${h && h.reachable ? "reachable" : "unreachable"}></span>
+      <a href=${env.link} target="_blank" rel="noopener" title=${env.link}>${env.label}</a>
+    </div>
+    <div class="release-env-state">
+      ${h && h.reachable
+        ? html`<code>${commit || "-"}</code>${h.status === 503 ? html` <span class="muted">503</span>` : null}`
+        : html`<span class="muted">${(h && h.reason) || "unreachable"}</span>`}
+    </div>
+  </div>`;
+}
+
+/** One step by its arrow: the button, then busy / last run / lastLine. */
+function StepControl({ step, forward, disabled, title, onStart }) {
+  const last = step.last;
+  let status = null;
+  if (step.pending) {
+    status = html`<em>busy</em>${step.lastLine ? html`<span class="muted release-line" title=${step.lastLine}>${step.lastLine}</span>` : null}`;
+  } else if (last) {
+    const ok = last.result === "ok";
+    status = html`<span>${shortTime(last.runAt)} <span class=${ok ? "release-ok" : "action-error"}>${last.result || "?"}</span></span>
+      ${!ok && step.lastLine ? html`<span class="muted release-line" title=${step.lastLine}>${step.lastLine}</span>` : null}`;
+  }
+  return html`<div class="release-step">
+    <span class=${"release-arrow " + (forward ? "fwd" : "back")} aria-hidden="true"></span>
+    <button type="button" class="secondary" disabled=${disabled} title=${title} onClick=${() => onStart(step)}>${step.label}</button>
+    <div class="release-step-state">${status}</div>
+  </div>`;
+}
+
+/**
+ * The release card of one project. It decides nothing: a step button is disabled only while a
+ * step is busy or no watcher runs; the step's script is the guard.
+ * @param {{name: string, release: ReleaseStatus}} props
+ */
+function ReleaseCard({ name, release: r }) {
+  const [confirming, setConfirming] = useState(/** @type {ReleaseStep | null} */ (null));
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [runError, setRunError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const envs = r.environments || [];
+  const steps = r.steps || [];
+  const valid = steps.filter((s) => !s.error);
+  const disabled = !!r.busy || !r.watcher || sending;
+  const title = !r.watcher ? NO_WATCHER : r.busy ? "a step of this release is running" : "";
+
+  const start = (/** @type {ReleaseStep} */ step) => { setRunError(""); setConfirming(step); setDialogOpen(true); };
+  const confirm = async (/** @type {Event} */ e) => {
+    e.preventDefault();
+    const step = confirming;
+    setDialogOpen(false);
+    if (!step || !step.action) return;
+    setSending(true);
+    try {
+      const res = await Cockpit.api(`/api/projects/${encodeURIComponent(name)}/actions/${encodeURIComponent(step.action)}/run`, { method: "POST" });
+      if (res && !res.success) setRunError(res.error || "run failed");
+    } catch (err) {
+      const body = /** @type {any} */ (err).body;
+      setRunError((body && body.error) || /** @type {Error} */ (err).message);
+    }
+    setSending(false);
+    loadRelease(name);
+  };
+
+  /** @type {any[]} */
+  const chain = [];
+  envs.forEach((env, i) => {
+    if (i > 0) {
+      const a = envs[i - 1].name, b = env.name;
+      const here = valid.filter((s) => (s.from === a && s.to === b) || (s.from === b && s.to === a));
+      chain.push(html`<div class="release-link" key=${"l" + i}>
+        ${here.length
+          ? here.map((s) => html`<${StepControl} step=${s} forward=${s.from === a} disabled=${disabled} title=${title || s.confirm} onStart=${start}/>`)
+          : html`<span class="release-arrow plain" aria-hidden="true"></span>`}
+      </div>`);
+    }
+    chain.push(html`<${EnvBox} key=${"e" + i} env=${env}/>`);
+  });
+
+  return html`
+    <div class="card release-card" id=${"release-" + name}>
+      <h2><a href=${"project.html?p=" + encodeURIComponent(name)}>${name}</a></h2>
+      ${r.error ? html`<div class="action-error">release: ${r.error}</div>` : null}
+      ${envs.length ? html`<div class="release-chain" data-nav-row>${chain}</div>` : null}
+      ${!r.error && !envs.length ? html`<div class="muted">No environments in release:</div>` : null}
+      ${steps.some((s) => s.error) ? html`<ul class="release-invalid">
+        ${steps.filter((s) => s.error).map((s, i) => html`<li key=${i}><strong>${s.label || s.action || "step"}</strong> <span class="action-error">${s.error}</span></li>`)}
+      </ul>` : null}
+      ${runError ? html`<div class="dialog-error">${runError}</div>` : null}
+      <${Dialog} id=${"release-confirm-" + name} open=${dialogOpen} onClose=${() => setDialogOpen(false)}>
+        <form onSubmit=${confirm}>
+          <div class="dialog-header">
+            <h2>${confirming ? confirming.label : ""}</h2>
+            <button type="button" class="icon-btn" aria-label="Close" onClick=${() => setDialogOpen(false)}>×</button>
+          </div>
+          <p>${confirming ? confirming.confirm : ""}</p>
+          <div class="dialog-footer" data-nav-row>
+            <button type="button" class="secondary" onClick=${() => setDialogOpen(false)}>Cancel</button>
+            <button type="submit">${confirming ? confirming.label : ""}</button>
+          </div>
+        </form>
+      <//>
+    </div>`;
+}
+
 // ---- page ----
 
 function Page({ state: s }) {
@@ -398,6 +572,8 @@ function Page({ state: s }) {
     <main class="narrow">
       <${AttentionCard} projects=${s.projects} error=${s.loadError}/>
       <${ProjectsCard} projects=${s.projects} branchFor=${s.branchFor} onAdd=${openDialog}/>
+      ${(s.projects || []).filter((p) => s.release[p.name] && s.release[p.name].configured)
+        .map((p) => html`<${ReleaseCard} key=${p.name} name=${p.name} release=${s.release[p.name]}/>`)}
     </main>
     <${AddProjectDialog} key=${dialogKey} open=${dialogOpen} onClose=${() => setDialogOpen(false)}/>`;
 }
@@ -416,6 +592,12 @@ Cockpit.live({
     { kind: "lane", refetch: loadSafely },
     { kind: "projects", refetch: loadSafely },
     { kind: "watch", refetch: loadSafely },
+    // A release card follows its own project's actions and services; `actions` never refetches
+    // the list (index.md "Live updates").
+    { kind: "actions", refetch: onReleaseEvent },
+    { kind: "run", refetch: onReleaseEvent },
   ],
 });
+// Health changes write no file: the configured cards also refetch every 15 s while visible.
+setInterval(() => { if (document.visibilityState === "visible") loadConfiguredReleases(); }, 15000);
 load().catch((err) => { state.loadError = err.message; rerender(); });

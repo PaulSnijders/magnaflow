@@ -1,6 +1,6 @@
 ---
 title: "Cockpit: a release card on the dashboard, driven by a release: section in the project's config"
-status: ready
+status: done
 created: 2026-12-14
 specs:
   - docs/specs/concepts/release.md
@@ -8,6 +8,7 @@ specs:
   - docs/specs/concepts/machine-config.md
   - docs/specs/cockpit/config.md
   - docs/specs/concepts/actions.md
+attempts: 1
 ---
 
 ## Context

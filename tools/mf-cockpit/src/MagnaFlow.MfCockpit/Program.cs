@@ -6,6 +6,7 @@ using MagnaFlow.MfCockpit.Live;
 using MagnaFlow.MfCockpit.Models;
 using MagnaFlow.MfCockpit.Projects;
 using MagnaFlow.MfCockpit.Prompts;
+using MagnaFlow.MfCockpit.Release;
 using MagnaFlow.MfCockpit.Watch;
 
 // No git the cockpit spawns should ever block on a credentials prompt: it runs headless, often over
@@ -56,6 +57,8 @@ builder.Services.AddSingleton<IProcessRunner, CliWrapProcessRunner>();
 builder.Services.AddSingleton<IGitClient, GitClient>();
 builder.Services.AddSingleton<IChatRunner, ClaudeChatRunner>();
 builder.Services.AddSingleton<IRunClient, MfRunClient>();
+// The release card's health probe (docs/specs/concepts/release.md#health): no cache, 2 s per probe.
+builder.Services.AddHttpClient<IHealthProbe, HttpHealthProbe>();
 builder.Services.AddSingleton<IWatchProcessSpawner, SystemWatchProcessSpawner>();
 builder.Services.AddSingleton<IWatchControl>(sp => OperatingSystem.IsWindows()
     ? new WindowsWatchControl(sp.GetRequiredService<WatchClientConfig>(), sp.GetRequiredService<IWatchProcessSpawner>())
@@ -95,6 +98,7 @@ app.MapOverviewApi();
 app.MapCommandsApi();
 app.MapWatchApi();
 app.MapActionsApi();
+app.MapReleaseApi();
 app.MapSpecsApi();
 app.MapEventsApi();
 app.MapChatApi();

@@ -142,4 +142,4 @@ as for every cockpit endpoint).
   `POST /api/projects/{name}/actions/{action}/run`. There is no release
   write endpoint.
 
-Code: tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ProjectConfigReader.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/wwwroot/assets/pages/
+Code: tools/mf-cockpit/src/MagnaFlow.MfCockpit/Api/ReleaseEndpoints.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Config/ReleaseConfigReader.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Release/HealthProbe.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/Release/ReleaseLastLine.cs, tools/mf-cockpit/src/MagnaFlow.MfCockpit/wwwroot/assets/pages/index.js

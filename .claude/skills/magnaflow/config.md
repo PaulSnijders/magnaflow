@@ -302,3 +302,65 @@ command: ship a `.cmd` and a `.sh`, and commit the `.sh` executable.
   Commit the script in the same commit as the key.
 - There are no hooks before a run, per phase or for actions. For those,
   use an action.
+
+## `release`
+
+Optional. A project that moves a build along a chain of its own
+environments (test, the next version, production, the previous version)
+names them here. The cockpit then draws a release card on its dashboard
+and offers `GET /api/projects/<name>/release` for the project's own app.
+mf-worker, mf-watch and mf-run ignore the section.
+
+```yaml
+release:
+  environments:                 # drawn in this order, left to right
+    - name: test
+      label: Test
+      url: http://localhost:7310                      # probed: <url>/health
+      link: http://host.tailnet.ts.net:7310/app/      # optional: what the label opens
+    - name: prod-next
+      label: Next version
+      url: http://localhost:7313
+    - name: prod
+      label: Production
+      url: http://localhost:7311
+    - name: last-prod
+      label: Previous version
+      url: http://localhost:7312
+  steps:
+    - action: prepare            # an action in .magnaflow/actions.yml
+      label: Prepare
+      from: test
+      to: prod-next
+      confirm: "Test becomes the next version. Continue?"   # optional
+    - action: go-live
+      label: Go live
+      from: prod-next
+      to: prod
+    - action: rollback
+      label: Roll back
+      from: last-prod
+      to: prod
+```
+
+- An environment needs `name` (`[a-z0-9][a-z0-9-]*`, unique), `label`
+  and an absolute `http(s)` `url`; `link` defaults to `url` (the probe
+  goes to the machine itself, the link is what a browser elsewhere opens).
+- A step names a valid action of `actions.yml` and two neighbouring
+  environments, in either direction; it sits on the arrow between them.
+  Every step asks before it starts; without `confirm` the question is
+  `<label>: <from label> → <to label>?`. Give the actions `tree: none`
+  when they work outside the working tree, so they start within a second
+  instead of at the next poll.
+- An invalid environment or step shows its error and the others work.
+
+Health: every environment answers `GET <url>/health` with a JSON object
+(at most 4 KB) that has a `commit` string. A 200 or 503 with such a body
+is reachable (503: the process runs, a dependency does not); anything
+else shows `timeout`, `refused`, `HTTP <code>` or `no JSON`.
+
+**The scripts are the guard.** The cockpit checks no commit, health or
+order: a step button is disabled only while a step runs or no watcher
+does. A step's script must itself refuse what cannot be done (going
+live with the commit production already runs), and say why in its
+output: the card shows the last line of the run's log.

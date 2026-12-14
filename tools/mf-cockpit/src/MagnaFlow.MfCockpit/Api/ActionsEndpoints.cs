@@ -39,7 +39,7 @@ public static class ActionsEndpoints
                 var last = ActionsFileLite.LoadLast(project.Path, a.Name);
                 return new ActionDto(a.Name, a.Description, a.Kind, a.Schedule,
                     last is null ? null : new ActionLastDto(last.RunAt, last.Trigger, last.Result, last.DurationSeconds, last.RefusedAt, last.Refused, last.SkippedAt, last.Skipped),
-                    File.Exists(ActionsFileLite.RequestPath(project.Path, a.Name)));
+                    ActionsFileLite.IsPending(project.Path, a.Name));
             }).ToList();
             return Results.Ok(new ActionsDto(true, error, ignored, rows));
         });
@@ -66,7 +66,7 @@ public static class ActionsEndpoints
             if (!await watchControl.IsRunningAsync(project!.Path))
                 return Results.Conflict(new WatchActionResponseDto(false, "no watcher runs for this project; start it first"));
             var request = ActionsFileLite.RequestPath(project.Path, known);
-            if (File.Exists(request))
+            if (ActionsFileLite.IsPending(project.Path, known))
                 return Results.Conflict(new WatchActionResponseDto(false, $"a run of '{known}' is already queued"));
 
             try
