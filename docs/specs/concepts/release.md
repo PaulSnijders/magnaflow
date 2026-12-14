@@ -18,17 +18,17 @@ release:
   environments:                 # drawn in this order, left to right
     - name: test
       label: Test
-      url: http://localhost:7310                      # probed: <url>/health
+      url: http://127.0.0.1:7310                      # probed: <url>/health
       link: http://host.tailnet.ts.net:7310/app/      # optional: what the label opens
     - name: prod-next
       label: Next version
-      url: http://localhost:7313
+      url: http://127.0.0.1:7313
     - name: prod
       label: Production
-      url: http://localhost:7311
+      url: http://127.0.0.1:7311
     - name: last-prod
       label: Previous version
-      url: http://localhost:7312
+      url: http://127.0.0.1:7312
   steps:
     - action: prepare            # an action in .magnaflow/actions.yml
       label: Prepare
@@ -46,7 +46,10 @@ release:
 ```
 
 - An environment has `name` (`[a-z0-9][a-z0-9-]*`, unique), `label`
-  and `url` (absolute `http` or `https`, the base the cockpit probes),
+  and `url` (absolute `http` or `https`, the base the cockpit probes;
+  for a server on the cockpit's own machine write `127.0.0.1`, not
+  `localhost`: on Windows a probe of `localhost` tries `::1` first and
+  can run out of its 2 s against a server that listens on IPv4 only),
   and an optional `link` (absolute `http` or `https`). Without `link`
   the label opens `url`. They are two fields because the probe goes to
   the machine itself and the link is what a browser elsewhere opens.

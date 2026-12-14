@@ -295,11 +295,13 @@ A guarded handler still skips the refetch while its input is dirty.
 
 ## Live updates
 
-SSE kinds `lane`, `projects`, `watch` and `run` from any project
-refetch the whole list. `evidence` does not. A release card refetches
-its own endpoint on kinds `actions` and `run` from its project, and
-every 15 s while the page is visible (health changes write no file);
-`actions` does not refetch the list.
+SSE kinds `lane`, `projects` and `watch` from any project refetch the
+whole list. `evidence` and `run` do not. A release card refetches its
+own endpoint on kind `actions` from its project (a step was requested,
+writes a log line or ends), and every 15 s while the page is visible
+(health changes write no file). Not on `run`: every service log line
+raises it, and an environment that logs its `/health` request would
+make the card probe in a loop.
 
 A project added at runtime gets its file watcher at once, through
 `IProjectWatcherRegistry` (the same registry Remove project uses to
