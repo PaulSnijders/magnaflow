@@ -137,6 +137,9 @@ waits for the next poll. The one exception is an action with
   not count as a run, and is retried. A skip does not count as a run
   either, but it settles the slot.
 
+A project's [release](release.md) chain names some of its actions as
+steps; they stay ordinary actions, started through the same request.
+
 ## Cron
 
 `cron` is a standard five-field expression, `minute hour day-of-month

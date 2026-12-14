@@ -134,6 +134,9 @@ run:
 hooks:                         # optional
   after_run: scripts/hooks/after-run
   timeout_minutes: 5           # default 5
+release:                       # optional, see release.md
+  environments: [...]
+  steps: [...]
 ```
 
 | Section | mf-worker | mf-run | mf-cockpit |
@@ -147,6 +150,7 @@ hooks:                         # optional
 | `run.services` | only "any services?": decides whether mf-run is spawned at all | full list, validated, see [mf-run](../run/mf-run.md#config) | service names for the Run card |
 | `run.stable` | only "is it there?": decides whether `mf-run promote` is spawned | the whole block, validated, including the `after_promote` hook it runs after a successful promote, see [mf-run](../run/mf-run.md#stable-instance) | the stable row of the Run card |
 | `hooks` | `after_run` and `timeout_minutes`, see below | ignored | ignored (a known key: no warning in the config editor) |
+| `release` | ignored | ignored | the release card on the dashboard and its endpoint, validated per item, see [release](release.md) |
 
 ### Hooks {#hooks}
 

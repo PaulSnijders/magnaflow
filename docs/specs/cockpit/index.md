@@ -1,8 +1,8 @@
 # Technical
 
 `index.html` is the cockpit's front door. It shows every registered
-project in one table, a cross-project attention list, and the Add
-project dialog. It takes no parameters and has no summary bar: the
+project in one table, a cross-project attention list, a release card
+per project that has one, and the Add project dialog. It takes no parameters and has no summary bar: the
 header carries the sound toggle and the live badge. Appearance follows
 [design](../concepts/design.md#shared-conventions).
 
@@ -69,6 +69,47 @@ shows `?`.
 mf-run is not queried by this page; the services live on the project
 page's Run card.
 
+## Release {#release}
+
+One card per project with a `release:` section in its
+`.magnaflow/config.yml`, below the projects card, in registry order,
+titled with the project name (link to its project page). It renders
+from the [release endpoint](../concepts/release.md#endpoint), fetched
+per project after the table, so a slow probe never holds up the rest.
+See [release](../concepts/release.md).
+
+- **The chain**: one box per environment in config order, with an arrow
+  between neighbours. A box shows the label (a link to `link`, new
+  tab), a dot in the `done` colour when reachable and the `aborted`
+  colour when not, and the short commit from `/health` in monospace. A
+  503 adds a muted `503`; an unreachable box shows the reason muted
+  instead of the commit. An invalid environment shows its name and
+  error, styled like a failed result.
+- **Steps**: each valid step sits by the arrow between its `from` and
+  `to`, the arrow pointing its way; two steps on one pair stack in file
+  order. A step is a button with its label. Under it: *busy* while
+  `pending`, with `lastLine` muted when there is one; otherwise the last
+  run's local time (`dd-MM HH:mm`) and its result, `ok` in the `done`
+  colour, anything else in the `aborted` colour with `lastLine` muted
+  under it; nothing when it never ran. Invalid steps are listed under
+  the chain with their error, without a button.
+- **Starting a step**: the button opens a confirm dialog with the
+  step's `confirm` text and two buttons, the step's label and Cancel.
+  Confirming sends the actions run request; a refusal (409, 404) shows
+  its `error` in the card. The dialog follows the
+  [keyboard](#keyboard) dialog rules.
+- **Disabled**: every step button is disabled while `busy`, and while
+  `watcher` is false (with the Run card's reason in its `title`).
+  Nothing else: the card checks no commit, no health, no order. The
+  script decides.
+- A `configured: false` answer renders no card; an `error` renders the
+  card with the error inline.
+- Below 700 px the chain stacks vertically, arrows pointing down or up,
+  steps beside their arrow.
+
+The chain of one card is one keyboard row (the env links and step
+buttons, left to right); each invalid step line is a row of its own.
+
 ## Keyboard {#keyboard}
 
 This holds for every cockpit page: whatever the mouse can do, the
@@ -120,8 +161,9 @@ moves a row after the other rows of its card; `data-nav-skip` (on the
 rendered markdown) hides controls from the arrows.
 
 On this page the rows are the attention items, the project rows
-(first the project link, then the Latest id) and "+ Add project",
-which counts as the last row of the projects card, after the projects.
+(first the project link, then the Latest id), "+ Add project",
+which counts as the last row of the projects card, after the projects,
+and then the rows of each release card.
 
 ## Sound cues
 
@@ -254,7 +296,10 @@ A guarded handler still skips the refetch while its input is dirty.
 ## Live updates
 
 SSE kinds `lane`, `projects`, `watch` and `run` from any project
-refetch the whole list. `evidence` does not.
+refetch the whole list. `evidence` does not. A release card refetches
+its own endpoint on kinds `actions` and `run` from its project, and
+every 15 s while the page is visible (health changes write no file);
+`actions` does not refetch the list.
 
 A project added at runtime gets its file watcher at once, through
 `IProjectWatcherRegistry` (the same registry Remove project uses to
