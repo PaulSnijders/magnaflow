@@ -136,6 +136,17 @@ main.narrow { max-width: 1100px; }
   margin-bottom: 1.25rem;
 }
 
+/* Project page: Run and Actions share the first place (docs/specs/cockpit/project.md). The cards
+   keep their own margin-bottom, so the grid has no row gap and no margin of its own: stacked, the
+   spacing is the usual one between cards; side by side, the Lane starts one card gap below the
+   taller card; with neither card rendered the empty grid takes no space. minmax(0, 1fr) lets a
+   wide log tail scroll inside its column (.table-wrap, pre) instead of widening the page. */
+.run-actions { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
+@media (min-width: 1200px) {
+  .run-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .run-actions > :only-child { grid-column: 1 / -1; }
+}
+
 .card h2 {
   margin-top: 0;
   font-size: 1rem;

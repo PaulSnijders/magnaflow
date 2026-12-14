@@ -1,9 +1,10 @@
 ---
 title: "Cockpit: the Actions card stands beside the Run card on the project page"
-status: ready
+status: done
 created: 2026-12-14
 specs:
   - docs/specs/cockpit/project.md
+attempts: 1
 ---
 
 ## Context
