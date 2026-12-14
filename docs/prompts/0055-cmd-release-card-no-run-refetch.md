@@ -1,10 +1,11 @@
 ---
 title: "Cockpit: the release card no longer refetches on run events; release examples probe 127.0.0.1"
-status: ready
+status: done
 created: 2026-12-14
 specs:
   - docs/specs/cockpit/index.md
   - docs/specs/concepts/release.md
+attempts: 1
 ---
 
 ## Context

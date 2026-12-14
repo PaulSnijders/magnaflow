@@ -595,7 +595,6 @@ Cockpit.live({
     // A release card follows its own project's actions and services; `actions` never refetches
     // the list (index.md "Live updates").
     { kind: "actions", refetch: onReleaseEvent },
-    { kind: "run", refetch: onReleaseEvent },
   ],
 });
 // Health changes write no file: the configured cards also refetch every 15 s while visible.

@@ -105,7 +105,7 @@ as for every cockpit endpoint).
   "busy": false,
   "environments": [
     { "name": "test", "label": "Test",
-      "url": "http://localhost:7310", "link": "http://host.tailnet.ts.net:7310/app/",
+      "url": "http://127.0.0.1:7310", "link": "http://host.tailnet.ts.net:7310/app/",
       "error": null,
       "health": { "reachable": true, "status": 200, "reason": null,
                   "body": { "environment": "test", "commit": "3f2a9c1e…", "schemaVersion": "…" } } }
