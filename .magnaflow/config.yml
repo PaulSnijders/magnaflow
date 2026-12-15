@@ -7,7 +7,10 @@ agent:
   # refused and the agent implements nothing (that is what aborted 0019).
   # bypassPermissions pre-grants everything; the repo is in git, so file
   # damage is recoverable. Not covered: anything outside the repo.
-  args: ["--permission-mode", "bypassPermissions"]
+  # The --settings keep Claude's own file tools (Read/Edit/Write/Grep/Glob)
+  # inside the repo; shell commands can still reach outside it.
+  args: ["--permission-mode", "bypassPermissions",
+         "--settings", '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}']
   # What the cockpit chat may do (docs/specs/concepts/agent-profiles.md):
   # read-only inside this repo, no shell, no MCP servers. CLAUDE.md is not
   # loaded under these flags, so the instructions tell the chat to read it.
