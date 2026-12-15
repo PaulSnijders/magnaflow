@@ -87,6 +87,8 @@ Two ways in:
     - `NNNN-rst-name.md` — the report the next conversation reads;
     - `NNNN-qa-name.md` — only when questions arise (executor asks,
       human answers beneath);
+    - `NNNN-rev-name.md` — the review of the result (`cc-review`), when
+      one was done;
   - **exceptional** (migrations, auth, payments): a full pipeline,
     added only for that feature.
 - **Numbering**: list `docs/prompts/` on disk and take the highest

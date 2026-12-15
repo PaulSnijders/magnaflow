@@ -41,6 +41,8 @@ scripts/spec_lint.mjs  # format lint (Node, no deps), run by /spec-drift
     Its frontmatter carries a one-line `summary:`, the human-sized
     layer that the cockpit renders in its lane.
   - `NNNN-qa-name.md` — question/answer dialogue, only when needed.
+  - `NNNN-rev-name.md` — the review of the result (`cc-review`), when
+    one was done; the tools never read it.
   - The lane itself is the overview (status in each cmd's frontmatter,
     rendered by the cockpit); there is no central status file.
 - **Delta-lane numbering**: `NNNN` is the highest number on disk in

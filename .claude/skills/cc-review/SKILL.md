@@ -1,6 +1,6 @@
 ---
 name: cc-review
-description: Review an executed MagnaFlow cmd in this repo - lay the rst against the cmd, check the code with git, run the touched tests, exercise the changed tool (cockpit in the browser, CLI tools against a scratch repo), then report in plain language. Use when the user says something like "cmd is uitgevoerd, bekijk het resultaat", "review cmd NNNN" or "bekijk de rst".
+description: Review an executed MagnaFlow cmd in this repo - lay the rst against the cmd, check the code with git, run the touched tests, exercise the changed tool (cockpit in the browser, CLI tools against a scratch repo), then report in plain language and keep the record in NNNN-rev-*.md. Use when the user says something like "cmd is uitgevoerd, bekijk het resultaat", "review cmd NNNN" or "bekijk de rst".
 ---
 
 # CC-review: check the result of a cmd
@@ -13,8 +13,9 @@ understand in a few lines what is now different about the tools. Collect the bui
 for the report while you work (see "What you collect along the way").
 
 **A review reads and tests; it does not repair.** Do not edit code, specs or prompt files
-and do not commit. What you find goes into the report, and the user decides whether it
-becomes a new cmd.
+and do not commit, with one exception: the review's own record, `NNNN-rev-*.md` (see
+*The rev file* at the end). What you find goes into the report, and the user decides
+whether it becomes a new cmd.
 
 **Depth follows the cmd.** A small, simple cmd gets a quick review: tick off the points,
 look at the diff, run the touched test, done. A complex or risky one (processes, on-disk
@@ -67,7 +68,7 @@ or through the cockpit, gets executed. Never change a status, never run
   test). Files in the diff that the rst does not mention are worth a look: that is where
   side effects hide.
 - Write one line each: **Asked:** what the cmd wanted; **Delivered:** what the diff does.
-  List changes outside the cmd's scope; they feed the deviations part of the report.
+  List changes outside the cmd's scope; they feed *Let op* in the report.
 - **New values travel.** When the diff adds a status, frontmatter field, config key or
   constant, grep every place that reads its siblings (the worker,
   mf-watch, the cockpit, `scripts/spec_lint.mjs`, the spec-kit) and check each one handles
@@ -96,6 +97,17 @@ or through the cockpit, gets executed. Never change a status, never run
     Windows or only on Linux.
   - **Cockpit**: new endpoints without the existing guards, input that reaches a path or a
     git command unchecked, a page that loads more than it needs.
+- **Simplicity, always.** Ask of every cmd: could this have been done much simpler? Look for
+  a new abstraction, layer, option, config key or service with a single user; code that
+  duplicates what the tools already have; a generic solution for one concrete case; more
+  files or lines than the request is worth. Judge the size of the diff against the size of
+  the question. The outcome goes into the report under *Eenvoud*, every time. Small things
+  (a name, a few lines) are not a finding; "half the code would do" is.
+- **Project rules.** Read the root `CLAUDE.md` and the `CLAUDE.md` of every folder the diff
+  touches (`docs/CLAUDE.md` for prompts and records), take their hard rules (spec in the same
+  commit, kit master and installed copies in step, KISS, no new dependencies, `lane:`
+  prefix) and check the diff against them. Each breach is one line under *Let op*: the rule, the file and line, and what it should be. A rule the diff does not touch
+  needs no word.
 - Note which cockpit endpoints or CLI options are new or changed; you exercise those in
   step 3.
 
@@ -113,7 +125,8 @@ and never against this repo (the worker would execute its lane):
   normal case and for what the rst did not test (bad input, missing file, interrupted run).
 - An agent-spawning run of mf-worker costs real tokens: only do it when Verification asks
   for it; otherwise point `agent.command` in the scratch config at a harmless stub.
-- Note per call the command, the exit code and what landed on disk.
+- Note per call the command, the exit code and what landed on disk. The clearest call, with
+  its output, becomes the *Zelf zien* line of the report.
 
 **mf-cockpit.** The installed cockpit (http://localhost:5210, from the machine config) shows
 the change only after the user ran `install.ps1`. Check first whether it is rolled out (the
@@ -127,11 +140,15 @@ change visible, or ask). If not:
   Save config, the watcher toggle, git actions or chat on a real project. For write paths,
   point the copied config at a scratch project instead.
 
-Then, in the browser (Claude in Chrome tools `mcp__claude-in-chrome__*`, or the built-in
-browser):
+Then, in the browser: headless Playwright tools (`mcp__playwright__*`) when this session
+has them (read pages through the accessibility tree, check console and network for errors;
+the cockpit has no login), otherwise Claude in Chrome (`mcp__claude-in-chrome__*`) or the
+built-in browser:
 
 - Walk the Verification points of the cmd. Wait a few seconds after navigating, take a
-  screenshot, zoom in on the relevant part for detail.
+  screenshot or snapshot, zoom in on the relevant part for detail.
+- Pick the one place where the change shows best, and note the full address, the clicks to
+  get there and the concrete values you saw. That becomes the *Zelf zien* line.
 - Call new or changed endpoints from the cockpit tab with `fetch` against `/api/...`: the
   good call (status and shape), the effect (fetch again, look at the screen), bad input
   (missing field, unknown project or id: a clean 4xx with `error`, not a 500), and the
@@ -148,13 +165,14 @@ Clean up: stop what you started, delete the scratch repo, close your tab(s).
 Keep track during steps 1 to 3, only where it exists:
 
 - what changed functionally, in one or two sentences;
-- which commands, options or screens behave differently;
-- what changed on disk (evidence, config keys, frontmatter);
-- what the cockpit API does differently, and what went wrong when calling it;
-- what the change delivers;
-- what it costs or which risk it brings (processes, cross-platform, complexity, side
-  effects);
-- where the agent deviated from the cmd;
+- the one place (cockpit page, command and its output) where the user can see it;
+- what changed on disk (evidence, config keys, frontmatter) and whether existing target
+  repos and configs keep working;
+- what went wrong when running a command or calling the cockpit API;
+- what it costs or which risk it brings (processes, cross-platform, side effects);
+- where the agent deviated from the cmd, and every cmd point that is not DONE;
+- which project rule from a `CLAUDE.md` the diff breaks;
+- whether it could have been much simpler, and how;
 - whether the user still has to roll out with `install.ps1` to see it.
 
 Everything in the report must be something you saw yourself, in the diff, a test run, a CLI
@@ -170,15 +188,16 @@ comment" do not belong in the report.
 ## Report
 
 The report is your answer in the conversation, written in the user's language (Dutch for
-Paul). It is not a file; do not write it into the repo.
+Paul). The same report is also kept in the rev file (*The rev file* below).
 
 Write for someone who does not have the code open. Plain language, short sentences, no
 jargon where a normal word will do. Name a file, class or option only when the user needs it
 to find something back. Use the user's own terms (cmd, rst, spec, lane, worker, cockpit).
 
-**Short is the rule.** Only TL;DR is mandatory. Leave out every other part completely when
-there is nothing to report: no heading, no "n.v.t.", no "geen wijzigingen". A small cmd
-therefore gives a report of a few lines. A few lines or bullets per part at most.
+**Short is the rule.** The user stops reading a long report. The whole report fits on one
+screen: about 15 lines for a normal cmd, fewer for a small one. TL;DR and *Eenvoud* are
+always there. Leave out every other part completely when there is nothing to report: no
+heading, no "n.v.t.", no "geen wijzigingen".
 
 Use this fixed order and these headings:
 
@@ -193,44 +212,66 @@ The user must always be able to read this without the rest. Three lines at most:
 
 ### Wat is aangepast
 
-In easy language what the tools now do differently. Describe the behaviour, not the code.
-Two to four sentences.
+Two sentences at most on what the tools now do differently: the behaviour, not the code,
+and not a repeat of the TL;DR. No list of files, steps or benefits.
 
-### Gedrag
+Then one **Zelf zien** line, the most important line of this part: a place the user can
+look right now and what is there. For the cockpit the full clickable address, the clicks to
+get there and the concrete thing you saw; for a CLI tool the command and the output that
+shows it:
 
-One line per changed command, option or cockpit screen: what the user sees or does
-differently there. With the concrete values you saw when they matter.
+> **Zelf zien:** open http://localhost:5210/projects/magnaflow, kijk naar de Run-kaart: de
+> Actions-kaart staat er nu naast, met 3 acties.
 
-### API
+One example, the clearest one; a second only when the cmd changed two unrelated things. If
+you could not look, say so here instead of describing it from the rst.
 
-Only when cockpit endpoints were exercised. Summarise good calls briefly; write out only
-what deviates, with method, path and status code.
+### Let op
 
-### Op schijf
+Only what the user needs to know or may run into later, as one list, most important first,
+one line each, five at most. What belongs here:
 
-Which files, folders, config keys or frontmatter fields were added, changed or removed, and
-what that means for existing target repos and configs.
+- a cmd point that is not DONE, with its mark;
+- a deviation from the cmd, or something the agent decided itself, and whether it was right
+  (also when the cmd contained a mistake the agent corrected);
+- a breach of a project rule from a `CLAUDE.md`;
+- a risk with real impact, said concretely: where and how big;
+- an on-disk change that existing target repos or configs run into;
+- a command or cockpit call that did not do what the cmd asks (method, path, status code or
+  command, exit code);
+- behaviour outside the cmd that changed along with it;
+- what could not be checked.
 
-### Voordelen
+What went well is not listed. No point, then no heading.
 
-What the change delivers, for the user or for the code. Real gains only, no repeat of
-"Wat is aangepast".
+### Eenvoud
 
-### Nadelen en risico's
+Always there, one or two lines: the answer to "could this have been done much simpler?"
+(step 2).
 
-What the change costs. Name process, platform or security risks only when there is real
-impact, and then say concretely where and how big. Also: added complexity, and behaviour
-outside the cmd that changed along with it.
-
-### Afwijkingen van de cmd
-
-Every cmd point that is not DONE, with its mark. Where the agent deviated from the cmd or
-decided something itself, and whether that was right. If the cmd itself contained a mistake
-that the agent corrected: say so honestly. Also what could not be checked.
+- Fine: say so in one line, with the reason in a few words ("Eenvoud: in orde, één extra
+  veld in de bestaande config, geen nieuwe onderdelen").
+- Could be much simpler: say what is too heavy and what the simple version looks like. That
+  is then also a point under *Vervolg*.
 
 ### Vervolg
 
-Observations for a next cmd, with the question whether the user wants a cmd for it.
+Only when there is something worth a next cmd; two or three points at most, numbered, so the
+user can answer "doe 1". A point the user cannot judge without asking back is a bad point,
+so each one is explained in full, in this fixed shape:
+
+> **1. <Wat de cmd zou doen, als korte titel>**
+> - **Wat is er nu:** what you saw and where (the page, the command or the file), concrete
+>   enough that the user can go and look.
+> - **Wat stel ik voor:** what the cmd would change, in plain words.
+> - **Wat levert het op:** the gain for the user or the code, and what happens when it is
+>   left as it is.
+> - **Omvang en advies:** klein / middel / groot, and your own advice: doen, kan wachten or
+>   niet nodig.
+
+A simplification found under *Eenvoud* is a good follow-up; write it in the same shape.
+Leave out points you would advise against yourself, unless the user would otherwise wonder
+about them. Close with one question: "Zal ik voor 1 (en 2) een cmd maken?"
 
 ### Visual, only for complex changes
 
@@ -244,3 +285,46 @@ the part it belongs to. No visual for a small change.
 
 - No list of the steps you took.
 - No repeat of what simply went according to the cmd.
+- No separate parts for behaviour, API, on-disk, benefits or drawbacks: one example under
+  *Zelf zien*, the rest only as a point under *Let op*.
+
+## The rev file
+
+Every review leaves one record per cmd: `docs/prompts/NNNN-rev-<the cmd's slug>.md`, in the
+user's language. It marks the cmd as reviewed; a later review updates the same file, never
+adds a second. The tools do not read it.
+
+```markdown
+---
+cmd: NNNN-cmd-<slug>.md
+reviewed: <yyyy-MM-dd>
+verdict: goed | goed-op-een-punt-na | klopt-niet
+browser: open | gedaan | geen
+---
+
+### TL;DR
+…  (the report above: TL;DR first, then only the headings with something to say)
+
+### Nog in de browser
+- `/path`: what to check   (only while browser: open)
+
+### Feedback
+- 2026-10-22, Paul: Vervolg "plaatshouder voor screenshot": niet erg, niet op verder werken.
+```
+
+- `verdict` is the TL;DR verdict ("NNNN is goed, op één punt na" = `goed-op-een-punt-na`).
+- `browser`: `gedaan` when you checked the cockpit and API points, `open` when some are left
+  (they are listed under *Nog in de browser*), `geen` when the cmd has nothing to see.
+- **A rev file exists already**: read it first, then rewrite it with what you now know.
+  Keep its findings unless you saw they are wrong, drop the points you checked from *Nog in
+  de browser*, and update `reviewed`, `verdict` and `browser`.
+- **Feedback** holds what the user says about the review, dated, in their words or close to
+  them: a finding that does not matter, a *Vervolg* point not to pursue, one that becomes a
+  cmd (its number), a correction of your verdict. Entries are added, never rewritten; a
+  later review keeps them.
+
+After the report, write or update the file. **Do not commit or push it**: the user decides
+when (a bookkeeping commit: `lane:` prefix, `[skip ci]`). While the conversation goes on
+about this cmd, keep the file current: add the user's feedback, and change findings, verdict
+or *Nog in de browser* when something new is checked or decided. Only when it changes
+something; a passing remark is not feedback. This is the one write a review does.

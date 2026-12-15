@@ -175,6 +175,7 @@ docs/prompts/
   0001-cmd-short-name.md   # the command (human's intent): goal, decisions, tasks
   0001-rst-short-name.md   # the result (executor's report)
   0001-qa-short-name.md    # only when questions arise: the shared dialogue
+  0001-rev-short-name.md   # the review of the result (cc-review), when one was done
 ```
 
 **Numbering**: read the next number off disk every time — highest number
