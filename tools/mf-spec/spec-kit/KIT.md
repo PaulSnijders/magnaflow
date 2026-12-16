@@ -1,4 +1,4 @@
-# spec-kit — version 1.6
+# spec-kit — version 1.7
 
 A self-contained copy of the spec system: one markdown spec per page,
 grouped per surface; `concepts/` for cross-cutting logic; a `# Technical`
@@ -24,7 +24,7 @@ magnaflow repo under `tools/mf-spec/`.
   (`tools/mf-spec/spec-kit/`); improvements flow back there.
 
 The version is also stamped in `docs/specs/README.md`; the update prompt
-reads that stamp. Repos on any 0.x or 1.x version are brought to 1.6
+reads that stamp. Repos on any 0.x or 1.x version are brought to 1.7
 in one run of `0002-update-spec-system.md`.
 
 1.1: context is managed, not only appended — one conversation is one
@@ -86,6 +86,12 @@ own version number cannot skip one.
 repo). `.scratch/` moves from `.gitignore` to `.ignore`: it travels with
 the repo, but agents' default searches skip it, so it stays outside the
 record — nobody keeps it true, and a spec still never links into it.
+
+1.7: decisions are edited while fresh (decision 0030 in the magnaflow
+repo). "Frozen, always a successor" turned a choice reversed the next
+day into two files, half of them a choice that never held. A decision is
+now edited in place until real work has leaned on it for a while; only
+then does a reversal become a successor that supersedes it.
 
 The spec system stays tool-neutral: it installs the spec system and
 nothing else. The MagnaFlow parts (`.magnaflow/config.yml` for the

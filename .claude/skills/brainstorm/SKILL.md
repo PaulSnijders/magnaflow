@@ -34,10 +34,13 @@ note (below). Reading anything is fine.
   would change your mind. No "interesting approach", no "that could
   work" — if it is weak, say why; if it is strong, ask the harder
   next question instead of praising.
-- **Premises before solutions.** Once the problem is clear, write
-  the premises as a numbered list and ask the user to agree or
-  disagree per line. Loop back on a disagreement.
-- **Directions.** Then 2–3 directions, always including the smallest
+- **Premises and directions in one turn.** Once the problem is
+  clear, list the 3–5 assumptions the directions rest on: only the
+  ones you filled in yourself or are unsure of, never what the user
+  just said. Tie each to what it decides ("if 2 is wrong, B drops
+  out"). Ask only which one is wrong; silence means agreed. On a
+  disagreement, rework the directions.
+- **Directions.** In the same turn, 2–3 directions, always including the smallest
   one that helps (often: change a spec, a config default or a
   habit, not a tool), and "do nothing" when that is reasonable. Per
   direction: one line each for what it is, effort, risk, and what
@@ -63,7 +66,7 @@ Status: open | direction chosen | dropped
 Supersedes: <earlier note, if any>
 
 ## Problem
-## Premises        (numbered, with agreed / disputed)
+## Premises        (3-5, what each decides; agreed unless disputed)
 ## Directions      (2-3, effort / risk / reuses, the recommendation)
 ## Chosen          (and why; or why dropped)
 ## Open questions

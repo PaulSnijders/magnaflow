@@ -67,7 +67,8 @@ the normal spec-first state and may be intentional).
   Short turns.
 - **Questions.** When a choice is genuinely the user's, ask one at a
   time in a fixed form: `Q1` with options `A`/`B`, one line on what is
-  at stake if we pick wrong, and your recommendation with the reason.
+  at stake if we pick wrong, whether it is easy to reverse later (and
+  in which direction), and your recommendation with the reason.
   Same form in a `qa-` file. When the answer is obvious, don't ask:
   say what you assume and continue.
 - **Scope.** Size the design to the observed problem. No "while we're
@@ -107,7 +108,7 @@ Pick the weight by risk, as `docs/specs/README.md` describes:
      design goes in the spec edits, an investigation in the rst that
      did it.
   3. **The cmd** `docs/prompts/NNNN-cmd-slug.md`. Match the latest cmd
-     in that folder for shape: frontmatter `title`, `status: draft`,
+     in that folder for shape: frontmatter `title`, `status` (see below),
      `created`, optional `branch:`/`base:`, and `resume:`/`group:` only
      when it truly builds on a previous run (see `docs/CLAUDE.md`);
      then the why and the numbered work, with the concrete names the
@@ -140,9 +141,13 @@ follow the surface's `help_language` in `docs/specs/config.yml`.
 
 - No code changes, no builds, tests or servers. You read code; the
   developer run changes it.
-- You do not execute a cmd, not even when asked "just do it": set its
-  status to `ready` when the user approves and tell them the worker
-  picks it up, or `/cmd-go` in a fresh session.
+- You do not execute a cmd, not even when asked "just do it". Write it
+  as `status: ready` once the user has agreed to the design: with a
+  remote worker the commit and push are what start it, so a separate
+  "set it to ready" turn only costs a round trip. Keep it `draft` while
+  the design is still open, or when a watcher runs on this very working
+  tree (there `ready` starts it at once). Without a worker, `/cmd-go`
+  in a fresh session runs it.
 - One exception: a trivial one-line edit that is faster to do than to
   describe (a typo, a label, a constant). Say what you changed. If you
   hesitate whether it is trivial, it is not: put it in the cmd.
@@ -150,6 +155,15 @@ follow the surface's `help_language` in `docs/specs/config.yml`.
 
 ## End of a sparring session
 
-Close with: the decisions taken, the open questions (if any), and the
-paths of what you wrote (spec, decision, cmd) with the cmd's status.
-Name only what you wrote: no decision record means no word about it.
+Close with, in this order:
+
+1. **What changes**, in two or three plain sentences: what the user
+   (or the end user) sees or can do afterwards. No class names, no
+   jargon; this is what the product owner reads.
+2. The decisions taken and the open questions (if any).
+3. The paths of what you wrote (spec, decision, cmd) with the cmd's
+   status. Name only what you wrote: no decision record means no word
+   about it.
+4. When the cmd is `ready` and nothing is open, end with the one
+   question "Commit and push?" (in the user's language): committing
+   stays the user's call, but it is one click, not a new turn.

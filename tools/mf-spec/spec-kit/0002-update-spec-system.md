@@ -9,7 +9,7 @@ changes nothing the second time.
 1. **Read the installed version** from the comment at the top of the OLD
    `docs/specs/README.md`: `spec-kit version: 1.x`, or the older form
    `mf-spec kit version: 0.x` (no comment at all = 0.1). Note it for the
-   summary; the repairs below cover every path to 1.6. Apply every
+   summary; the repairs below cover every path to 1.7. Apply every
    "From X to Y" section whatever the stamp says: each one checks the
    repo's content, not the version, so a stamp from a fork of the kit
    cannot make a step look done.
@@ -88,7 +88,22 @@ changes nothing the second time.
    more exception: `docs/specs/concepts/design.md` may get a missing
    section added per "From 1.1 to 1.2" below — never a rewrite of its
    existing text — and `docs/decisions/README.md` and the architect
-   skill get the bullets of "From 1.2 to 1.3".
+   skill get the bullets of "From 1.2 to 1.3", and the decisions README
+   its one bullet of "From 1.6 to 1.7".
+
+## From 1.6 to 1.7
+
+Decisions are edited while fresh (decision 0030 in the magnaflow repo).
+`docs/decisions/README.md` is project-owned, so it gets one bullet
+replaced, never a rewrite:
+
+- If its supersede bullet still says a revisited choice is always a new
+  decision (the kit's wording began "**A record, not a spec.** When a
+  choice is revisited, write a new decision that supersedes it"),
+  replace that bullet with the kit's "**Edit while it is fresh,
+  supersede once it has history.**" bullet. A bullet the project
+  reworded into its own rule stays; name it in the summary.
+- Existing decisions stay as they are; nothing is folded or renumbered.
 
 ## From 1.5 to 1.6
 

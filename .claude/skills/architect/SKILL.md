@@ -95,11 +95,13 @@ the normal spec-first state and may be intentional).
   processes go behind `IProcessRunner`/`IAgentRunner`; no new
   dependency without a concrete need; Windows and Linux both work. A
   cmd that bends one of these says so explicitly and says why.
-- **Rollout is manual.** New tool code reaches the machine only through
-  `tools/install/install.ps1`, run by hand — it stops the watcher that
-  runs the worker. A cmd never asks the worker to install, restart or
-  stop the installed tools; verification that needs the installed build
-  is a step for the human after the run, and the cmd says so.
+- **Rollout.** The live worker (Linux) installs new tool code itself
+  within ~5 min of a `tools/` commit, once no cmd is `running`
+  (`install.sh --self-update`); other machines run
+  `tools/install/install.ps1` by hand. An install stops the watcher that
+  runs the worker, so a cmd never asks the worker to install, restart or
+  stop the installed tools. Verification that needs the installed build
+  is a step for the human after the rollout, and the cmd says so.
 - **Spec-kit changes.** A cmd that changes `tools/mf-spec/spec-kit/`
   also asks to run `0002-update-spec-system.md` on this repo, so the
   installed copies match the master.
@@ -130,7 +132,7 @@ Pick the weight by risk, as `docs/specs/README.md` describes:
      then the sections the recent cmds use, numbered, with the concrete
      names the developer needs, what must **not** change, and how to
      verify (which test; what the human checks after
-     `install.ps1`).
+     the rollout).
      A short **Not in scope** list is welcome when something was
      actually considered and left out, one line of reason each. Do not
      invent items for it.

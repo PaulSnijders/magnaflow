@@ -1,6 +1,6 @@
 # Specs — conventions
 
-<!-- spec-kit version: 1.6 — do not edit; used by the update prompt -->
+<!-- spec-kit version: 1.7 — do not edit; used by the update prompt -->
 
 One markdown file per page, grouped per surface. The file path is the
 identity, git history is the timestamp. No frontmatter.
@@ -15,14 +15,14 @@ wins — see [Project rules](#project-rules).
 |---|---|---|---|
 | Page spec | `docs/specs/<surface>/` | What does this screen do now? | mutates |
 | Concept | `docs/specs/concepts/` | How does this mechanism work now? | mutates |
-| Decision | `docs/decisions/` | Why did it become this, what was weighed? | frozen |
+| Decision | `docs/decisions/` | Why did it become this, what was weighed? | edited while fresh |
 | Context | `docs/context/` | What did the outside world say? | maintained |
 | Prompt/run | `docs/prompts/` | What was ordered, what came out? | frozen |
 
-**Specs mutate, decisions and prompts do not.** A spec is updated when
-behavior changes; a decision that no longer holds gets a successor, never
-a rewrite (correcting a moved link, wrong data or something that should
-never have been committed is fine). **Context is managed**: one file per
+**Specs mutate, prompts do not, decisions settle.** A spec is updated
+when behavior changes. A decision is edited in place while it is fresh;
+once real work has leaned on it for a while, a reversal is a successor
+that supersedes it (see its README). **Context is managed**: one file per
 conversation, follow-ups added to it, mistakes corrected and noise
 removed — but never what someone said (see its README). Pick a house
 before you write — nothing lives in `docs/` root. The record folders
