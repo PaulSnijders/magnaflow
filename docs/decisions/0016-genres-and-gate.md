@@ -6,6 +6,9 @@ status: accepted
 
 # 0016 — Genres and the gate — design (2026-09-02)
 
+Superseded in one part by 0030-decisions-edited-while-fresh.md: a
+decision is edited in place while it is fresh, not frozen.
+
 > Migrated from `docs/decisions/0016-genres-and-gate.md` on 2026-10-05. Pre-dates the four-section
 > decision format; original text unchanged.
 
