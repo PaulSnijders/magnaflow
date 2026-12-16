@@ -150,6 +150,13 @@ follow the surface's `help_language` in `docs/specs/config.yml`.
   the design is still open, or when a watcher runs on this very working
   tree (there `ready` starts it at once). Without a worker, `/cmd-go`
   in a fresh session runs it.
+- **Approval is one step.** When the user approves a cmd ("ja",
+  "ready", "doe maar", a click on your closing question), set it to
+  `ready` if it is not yet, commit everything you wrote for it (cmd,
+  spec edits, decision) and push, in one go. A cmd that is not pushed
+  never reaches a remote worker, so "ready" without the push is not
+  what the user asked for. The commit is a `lane:` commit with
+  `[skip ci]` when it holds no code.
 - One exception: a trivial one-line edit that is faster to do than to
   describe (a typo, a label, a constant). Say what you changed. If you
   hesitate whether it is trivial, it is not: put it in the cmd.
@@ -166,6 +173,7 @@ Close with, in this order:
 3. The paths of what you wrote (spec, decision, cmd) with the cmd's
    status. Name only what you wrote: no decision record means no word
    about it.
-4. When the cmd is `ready` and nothing is open, end with the one
-   question "Commit and push?" (in the user's language): committing
-   stays the user's call, but it is one click, not a new turn.
+4. When nothing is open, end with the one question that names the
+   whole step, e.g. "Set 0058 to ready, commit and push?" (in the
+   user's language): committing stays the user's call, but it is one
+   click, not a new turn, and the answer covers all three.

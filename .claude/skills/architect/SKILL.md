@@ -165,9 +165,17 @@ sections (`help: false`).
 - Never hand-edit `STATUS.md`.
 - Commit only what the user asks; bookkeeping commits (cmd status, no
   code) are prefixed `lane:` and include `[skip ci]`.
+- **Approval is one step.** When the user approves a cmd ("ja",
+  "ready", "doe maar", a click on your closing question), set it to
+  `ready`, commit everything you wrote for it (cmd, spec edits,
+  decision) and push, in one go. The live worker only sees a pushed
+  cmd, so "ready" without the push is not what the user asked for.
 
 ## End of a sparring session
 
 Close with: the decisions taken, the open questions (if any), and the
 paths of what you wrote (spec, decision, cmd) with the cmd's status.
 Name only what you wrote: no decision record means no word about it.
+When nothing is open, end with the one question that names the whole
+step, e.g. "Zal ik 0058 op ready zetten, committen en pushen?": the
+answer covers all three.
