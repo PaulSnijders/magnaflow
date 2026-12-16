@@ -1,6 +1,6 @@
 # Specs — conventions
 
-<!-- spec-kit version: 1.6 — do not edit; used by the update prompt -->
+<!-- spec-kit version: 1.8 — do not edit; used by the update prompt -->
 
 One markdown file per page, grouped per surface. The file path is the
 identity, git history is the timestamp. No frontmatter.
@@ -15,14 +15,14 @@ wins — see [Project rules](#project-rules).
 |---|---|---|---|
 | Page spec | `docs/specs/<surface>/` | What does this screen do now? | mutates |
 | Concept | `docs/specs/concepts/` | How does this mechanism work now? | mutates |
-| Decision | `docs/decisions/` | Why did it become this, what was weighed? | frozen |
+| Decision | `docs/decisions/` | Why did it become this, what was weighed? | edited while fresh |
 | Context | `docs/context/` | What did the outside world say? | maintained |
 | Prompt/run | `docs/prompts/` | What was ordered, what came out? | frozen |
 
-**Specs mutate, decisions and prompts do not.** A spec is updated when
-behavior changes; a decision that no longer holds gets a successor, never
-a rewrite (correcting a moved link, wrong data or something that should
-never have been committed is fine). **Context is managed**: one file per
+**Specs mutate, prompts do not, decisions settle.** A spec is updated
+when behavior changes. A decision is edited in place while it is fresh;
+once real work has leaned on it for a while, a reversal is a successor
+that supersedes it (see its README). **Context is managed**: one file per
 conversation, follow-ups added to it, mistakes corrected and noise
 removed — but never what someone said (see its README). Pick a house
 before you write — nothing lives in `docs/` root. The record folders
@@ -175,6 +175,7 @@ docs/prompts/
   0001-cmd-short-name.md   # the command (human's intent): goal, decisions, tasks
   0001-rst-short-name.md   # the result (executor's report)
   0001-qa-short-name.md    # only when questions arise: the shared dialogue
+  0001-rev-short-name.md   # the review of the result (cc-review), when one was done
 ```
 
 **Numbering**: read the next number off disk every time — highest number
@@ -248,12 +249,16 @@ automatically. Habit: `/simplify` on your own diff before opening a PR.
 ## Project rules
 
 The kit's files — this README, `docs/CLAUDE.md`, `/spec`, `/spec-drift`,
-`/cmd-go`, the `specs` and `magnaflow` skills and `spec_lint` — are
-replaced on every update, so a project never edits them. What a
-project does differently goes in `docs/specs/PROJECT.md`, under a
-heading named after the README section or file it changes
-(`## Branches`, `## cmd-go`). It wins over the kit and no update
-touches it. Rules every session needs go in the root `CLAUDE.md`,
+`/cmd-go`, every skill the kit ships (`specs`, `architect`,
+`brainstorm`, `cc-review`, `magnaflow`) and `spec_lint` — are replaced
+on every update, so a project never edits them. What a project does
+differently goes in `docs/specs/PROJECT.md`, under a heading named
+after the README section or file it changes (`## Branches`,
+`## cmd-go`), or after the skill (`## cc-review`). It wins over the kit
+and no update touches it. A project that needs its own version of a kit
+skill lists it there under `## Own variants` (`- cc-review: own
+variant`), and updates leave that skill alone (decision 0031 in the
+magnaflow repo). Rules every session needs go in the root `CLAUDE.md`,
 outside the kit's `<!-- spec-kit:begin -->` … `<!-- spec-kit:end -->`
 span — the update replaces only that span. `spec_lint` has no override:
 a change there belongs in the kit.

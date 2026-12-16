@@ -5,6 +5,8 @@ description: "How this project is run by MagnaFlow (mf-worker, mf-watch, mf-run,
 
 # MagnaFlow in this project
 
+This project's deviations from this skill are in `docs/specs/PROJECT.md` under `## magnaflow`; they win.
+
 MagnaFlow is a set of small tools that run this repo's prompt lane
 (`docs/prompts/`) on a machine:
 
