@@ -1,8 +1,9 @@
 # Technical
 
 `index.html` is the cockpit's front door. It shows every registered
-project in one table, a cross-project attention list, a release card
-per project that has one, and the Add project dialog. It takes no parameters and has no summary bar: the
+project in one table, a cross-project attention list, the spec kit
+card, a release card per project that has one, and the Add project
+dialog. It takes no parameters and has no summary bar: the
 header carries the sound toggle and the live badge. Appearance follows
 [design](../concepts/design.md#shared-conventions).
 
@@ -68,6 +69,53 @@ shows `?`.
 
 mf-run is not queried by this page; the services live on the project
 page's Run card.
+
+## Spec kit {#kit}
+
+Answers "which projects run an old kit?" and updates them all with one
+click, through each project's own `kit-update`
+[action](../concepts/actions.md) (shipped by the kit, decision 0031).
+The card sits below the projects card and above the release cards. It
+is shown when at least one project has a kit version stamp or a
+`kit-update` action.
+
+- **Latest**: the version in the first line of `KIT.md` in
+  `cockpit.new_project.spec_kit` (`# spec-kit — version X`), shown in
+  the card header. Without that setting, or when the file is missing or
+  has no version, there is no latest and nothing is marked behind.
+- **One row per registered project** that has a stamp or the action, in
+  registry order: the name (link to the project page), the installed
+  version from the comment in its `docs/specs/README.md`
+  (`spec-kit version: X`, or the older `mf-spec kit version: X`;
+  `-` when absent), marked behind in the `ready` colour when it is lower
+  than the latest (numeric per part, `1.10 > 1.9`), and the last
+  `kit-update` run from its `last.yml` (`dd-MM HH:mm` and the result,
+  styled as on the project page's Actions card), *queued* while a
+  request is pending. A project without the action shows "no
+  kit-update action" muted instead of the last run; one whose watcher
+  does not run shows "no watcher" muted.
+- **Update all** opens a confirm dialog that names the projects it will
+  request (those with the action, a running watcher and no pending
+  request) and those it skips, with the reason. Confirming sends
+  `POST /api/kit/update`; the card then shows the answer, requested
+  and skipped, until the next refetch. The button is disabled when no
+  project can be requested. The dialog follows the
+  [keyboard](#keyboard) dialog rules.
+- `GET /api/kit` returns `{latest, projects: [{name, version, behind,
+  action, watcher, pending, last: {run_at, result} | null}]}`, file I/O
+  only, like `/api/projects`. `POST /api/kit/update` writes, per
+  project that can be requested, the same request file and wake file as
+  the [Actions card's Run](project.md#actions), and answers
+  `{requested: [name], skipped: [{name, reason}]}` with reasons
+  `no kit-update action`, `no watcher runs`, `already queued`,
+  `path missing`, or the I/O error. It is never a 409 as a whole: one
+  project's refusal does not stop the others.
+- The requests run like any manual action: at that project's next poll,
+  after a running cmd. The card refetches on SSE kind `actions` and
+  `projects` from any project.
+
+Keyboard: each row is a row (the project link); Update all is the
+card's header row.
 
 ## Release {#release}
 
@@ -163,7 +211,8 @@ rendered markdown) hides controls from the arrows.
 On this page the rows are the attention items, the project rows
 (first the project link, then the Latest id), "+ Add project",
 which counts as the last row of the projects card, after the projects,
-and then the rows of each release card.
+then the rows of the spec kit card, and then the rows of each release
+card.
 
 ## Sound cues
 
@@ -311,4 +360,4 @@ starts.
 
 DRAFT: generated from code, not human-reviewed.
 
-Why: decisions/0009-cockpit-add-project.md, decisions/0022-cockpit-preact-htm.md
+Why: decisions/0009-cockpit-add-project.md, decisions/0022-cockpit-preact-htm.md, decisions/0031-kit-skills-are-kit-owned.md
