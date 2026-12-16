@@ -86,24 +86,34 @@ is shown when at least one project has a kit version stamp or a
 - **One row per registered project** that has a stamp or the action, in
   registry order: the name (link to the project page), the installed
   version from the comment in its `docs/specs/README.md`
-  (`spec-kit version: X`, or the older `mf-spec kit version: X`;
-  `-` when absent), marked behind in the `ready` colour when it is lower
-  than the latest (numeric per part, `1.10 > 1.9`), and the last
-  `kit-update` run from its `last.yml` (`dd-MM HH:mm` and the result,
-  styled as on the project page's Actions card), *queued* while a
-  request is pending. A project without the action shows "no
-  kit-update action" muted instead of the last run; one whose watcher
-  does not run shows "no watcher" muted.
+  (`spec-kit version: X`, or the older `mf-spec kit version: X`, in its
+  first 10 lines; `-` when absent), marked behind in the `ready` colour
+  when it is lower than the latest (numeric per part, a missing part is
+  0, `1.10 > 1.9`; a part that is not a number is never behind), and
+  the last `kit-update` run from its `last.yml` (`dd-MM HH:mm` and the
+  result, styled as on the project page's Actions card; nothing when
+  it never ran, a refusal or skip alone is not a run), *queued* while a
+  request is pending. A project without the action (absent, or invalid
+  in its `actions.yml`) shows "no kit-update action" muted instead of
+  the last run; one whose watcher does not run shows "no watcher"
+  muted.
 - **Update all** opens a confirm dialog that names the projects it will
   request (those with the action, a running watcher and no pending
-  request) and those it skips, with the reason. Confirming sends
-  `POST /api/kit/update`; the card then shows the answer, requested
-  and skipped, until the next refetch. The button is disabled when no
-  project can be requested. The dialog follows the
+  request) and those it skips, with the reason, from the last fetch.
+  Confirming sends `POST /api/kit/update`; the card then shows the
+  answer, requested and skipped, until the next refetch. The request
+  files raise `actions` at once, so refetches in the first 15 s keep
+  the answer; the first one after that clears it. The button is
+  disabled when no project can be requested. The dialog follows the
   [keyboard](#keyboard) dialog rules.
 - `GET /api/kit` returns `{latest, projects: [{name, version, behind,
   action, watcher, pending, last: {run_at, result} | null}]}`, file I/O
-  only, like `/api/projects`. `POST /api/kit/update` writes, per
+  only, like `/api/projects`: `watcher` is the lock file's presence,
+  as in the table's Watcher column. The POST asks the same thing the
+  Run button asks (the watch control), so a stale lock file can show a
+  project as requestable that the answer then skips with `no watcher
+  runs`. A project whose path is missing is left out of the GET.
+  `POST /api/kit/update` writes, per
   project that can be requested, the same request file and wake file as
   the [Actions card's Run](project.md#actions), and answers
   `{requested: [name], skipped: [{name, reason}]}` with reasons
@@ -115,7 +125,10 @@ is shown when at least one project has a kit version stamp or a
   `projects` from any project.
 
 Keyboard: each row is a row (the project link); Update all is the
-card's header row.
+card's header row, the first row of the card.
+
+Code: `Api/KitEndpoints.cs`, `Config/KitVersion.cs`, the request
+write shared with the Actions card's Run in `Actions/ActionRequest.cs`.
 
 ## Release {#release}
 

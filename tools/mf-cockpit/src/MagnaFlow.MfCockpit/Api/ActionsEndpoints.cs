@@ -58,36 +58,21 @@ public static class ActionsEndpoints
         app.MapPost("/api/projects/{name}/actions/{action}/run", async (string name, string action, ProjectRegistry registry, IWatchControl watchControl) =>
         {
             var project = ProjectResolver.Find(registry, name);
-            var known = project is null ? null : Known(project.Path, action);
-            if (known is null)
+            if (project is null)
                 return Results.NotFound();
 
-            // Nothing would consume the request without a watcher; a pending one already asks.
-            if (!await watchControl.IsRunningAsync(project!.Path))
-                return Results.Conflict(new WatchActionResponseDto(false, "no watcher runs for this project; start it first"));
-            var request = ActionsFileLite.RequestPath(project.Path, known);
-            if (ActionsFileLite.IsPending(project.Path, known))
-                return Results.Conflict(new WatchActionResponseDto(false, $"a run of '{known}' is already queued"));
-
-            try
+            var result = await ActionRequest.TryRequestAsync(project.Path, action, watchControl);
+            return result.Outcome switch
             {
-                Directory.CreateDirectory(ActionsFileLite.Directory(project.Path));
-                File.WriteAllText(request, "");
-                MfWatchWakeFile.Write(project.Path);
-                return Results.Ok(new WatchActionResponseDto(true, null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return Results.Ok(new WatchActionResponseDto(false, ex.Message));
-            }
+                ActionRequestOutcome.UnknownAction => Results.NotFound(),
+                ActionRequestOutcome.NoWatcher => Results.Conflict(new WatchActionResponseDto(false, "no watcher runs for this project; start it first")),
+                ActionRequestOutcome.AlreadyQueued => Results.Conflict(new WatchActionResponseDto(false, $"a run of '{result.Name}' is already queued")),
+                ActionRequestOutcome.IoError => Results.Ok(new WatchActionResponseDto(false, result.Error)),
+                _ => Results.Ok(new WatchActionResponseDto(true, null)),
+            };
         });
     }
 
-    /// <summary>The name exactly as it appears in a parsed actions.yml, or null; an invalid action
-    /// is unknown here, so its run and log answer 404.</summary>
-    private static string? Known(string projectRoot, string action)
-    {
-        var (actions, _) = ActionsFileLite.Load(projectRoot);
-        return actions?.FirstOrDefault(a => a.Name == action && a.Error is null)?.Name;
-    }
+    /// <summary>An invalid action is unknown here, so its log answers 404.</summary>
+    private static string? Known(string projectRoot, string action) => ActionRequest.Known(projectRoot, action);
 }

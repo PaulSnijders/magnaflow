@@ -1,11 +1,12 @@
 ---
 title: "Cockpit: a spec kit card on the index page that runs kit-update in every project"
-status: ready
+status: done
 created: 2026-12-16
 specs:
   - docs/specs/cockpit/index.md
 decisions:
   - docs/decisions/0031-kit-skills-are-kit-owned.md
+attempts: 1
 ---
 
 ## Context

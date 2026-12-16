@@ -278,3 +278,17 @@ public sealed record ReleaseStepDto(string? Action, string? Label, string? From,
     bool Pending, ReleaseLastDto? Last, string? LastLine);
 
 public sealed record ReleaseLastDto(string? RunAt, string? Trigger, string? Result, int? DurationSeconds);
+
+/// <summary>GET /api/kit (docs/specs/cockpit/index.md#kit). Only projects with a kit stamp or a
+/// `kit-update` action are listed; Watcher is the lock file's presence (file I/O only).</summary>
+public sealed record KitDto(string? Latest, IReadOnlyList<KitProjectDto> Projects);
+
+public sealed record KitProjectDto(string Name, string? Version, bool Behind, bool Action, bool Watcher, bool Pending, KitLastDto? Last);
+
+/// <summary>`run_at` is the spec's field name, kept as written there.</summary>
+public sealed record KitLastDto([property: JsonPropertyName("run_at")] string RunAt, string? Result);
+
+/// <summary>POST /api/kit/update: never a 409 as a whole.</summary>
+public sealed record KitUpdateDto(IReadOnlyList<string> Requested, IReadOnlyList<KitSkippedDto> Skipped);
+
+public sealed record KitSkippedDto(string Name, string Reason);
