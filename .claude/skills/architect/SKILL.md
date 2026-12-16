@@ -95,11 +95,13 @@ the normal spec-first state and may be intentional).
   processes go behind `IProcessRunner`/`IAgentRunner`; no new
   dependency without a concrete need; Windows and Linux both work. A
   cmd that bends one of these says so explicitly and says why.
-- **Rollout is manual.** New tool code reaches the machine only through
-  `tools/install/install.ps1`, run by hand — it stops the watcher that
-  runs the worker. A cmd never asks the worker to install, restart or
-  stop the installed tools; verification that needs the installed build
-  is a step for the human after the run, and the cmd says so.
+- **Rollout.** The live worker (Linux) installs new tool code itself
+  within ~5 min of a `tools/` commit, once no cmd is `running`
+  (`install.sh --self-update`); other machines run
+  `tools/install/install.ps1` by hand. An install stops the watcher that
+  runs the worker, so a cmd never asks the worker to install, restart or
+  stop the installed tools. Verification that needs the installed build
+  is a step for the human after the rollout, and the cmd says so.
 - **Spec-kit changes.** A cmd that changes `tools/mf-spec/spec-kit/`
   also asks to run `0002-update-spec-system.md` on this repo, so the
   installed copies match the master.
@@ -130,7 +132,7 @@ Pick the weight by risk, as `docs/specs/README.md` describes:
      then the sections the recent cmds use, numbered, with the concrete
      names the developer needs, what must **not** change, and how to
      verify (which test; what the human checks after
-     `install.ps1`).
+     the rollout).
      A short **Not in scope** list is welcome when something was
      actually considered and left out, one line of reason each. Do not
      invent items for it.
@@ -163,9 +165,17 @@ sections (`help: false`).
 - Never hand-edit `STATUS.md`.
 - Commit only what the user asks; bookkeeping commits (cmd status, no
   code) are prefixed `lane:` and include `[skip ci]`.
+- **Approval is one step.** When the user approves a cmd ("ja",
+  "ready", "doe maar", a click on your closing question), set it to
+  `ready`, commit everything you wrote for it (cmd, spec edits,
+  decision) and push, in one go. The live worker only sees a pushed
+  cmd, so "ready" without the push is not what the user asked for.
 
 ## End of a sparring session
 
 Close with: the decisions taken, the open questions (if any), and the
 paths of what you wrote (spec, decision, cmd) with the cmd's status.
 Name only what you wrote: no decision record means no word about it.
+When nothing is open, end with the one question that names the whole
+step, e.g. "Zal ik 0058 op ready zetten, committen en pushen?": the
+answer covers all three.

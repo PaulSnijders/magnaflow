@@ -23,6 +23,9 @@ first — its principles govern all design decisions.
   `tools/mf-spec/spec-kit.zip` in the same commit (the install prompt
   downloads it) — from bash:
   `git add tools/mf-spec/spec-kit && git -c core.autocrlf=false archive --format=zip --prefix=spec-kit/ -o tools/mf-spec/spec-kit.zip $(git write-tree --prefix=tools/mf-spec/spec-kit/)`
+- Work mostly happens on `branche-N`, rolled into `main` by the
+  `branch-release` skill. On a branche-N the kit sync and the zip above
+  wait for that release; the per-commit spec rule does not.
 - A behaviour change to `.magnaflow/config.yml`, `actions.yml` or the run/stable
   config also updates `tools/mf-spec/spec-kit/skills/magnaflow/` in the same commit.
 - Rolling out new tool code: the live worker (Linux) self-updates within ~5 min

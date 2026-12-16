@@ -5,6 +5,8 @@ description: State specs for this project (docs/specs/). Use when changing any b
 
 # Specs (code side)
 
+This project's deviations from this skill are in `docs/specs/PROJECT.md` under `## specs`; they win.
+
 Format, naming, and writing rules are defined in `docs/specs/README.md`.
 Read that file first; it is the single source of truth, except where
 `docs/specs/PROJECT.md` (this project's deviations) says otherwise.

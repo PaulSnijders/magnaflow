@@ -957,3 +957,22 @@ a.btn { display: inline-block; text-decoration: none; }
 .chg-file > summary::-webkit-details-marker { display: none; }
 .chg-file > summary::before { content: "▸"; color: var(--muted); flex: 0 0 1ch; }
 .chg-file[open] > summary::before { content: "▾"; }
+
+/* Spec kit card (docs/specs/cockpit/index.md#kit): one row per project, name | version | last
+   kit-update run; a version behind the kit master in the ready colour. */
+.kit-latest { font-size: 0.85rem; text-transform: none; letter-spacing: normal; font-weight: normal; }
+.kit-list { list-style: none; margin: 0; padding: 0; }
+.kit-list li {
+  display: grid;
+  grid-template-columns: minmax(6rem, 2fr) 4rem minmax(8rem, 3fr);
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.kit-list li:last-child { border-bottom: none; }
+.kit-list .kit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-version { font-family: "SF Mono", Consolas, "Cascadia Code", monospace; }
+.kit-version.behind { color: var(--status-ready); font-weight: 600; }
+.kit-run { font-size: 0.85rem; }
+.kit-answer { margin-top: 0.75rem; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.2rem; }

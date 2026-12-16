@@ -16,6 +16,9 @@ import "../keynav.js";
 /** @typedef {import("../types.js").AddProjectResult} AddProjectResult */
 /** @typedef {import("../types.js").ReleaseStatus} ReleaseStatus */
 /** @typedef {import("../types.js").ReleaseStep} ReleaseStep */
+/** @typedef {import("../types.js").KitStatus} KitStatus */
+/** @typedef {import("../types.js").KitProject} KitProject */
+/** @typedef {import("../types.js").KitUpdateResult} KitUpdateResult */
 /** @typedef {{text: string, cls?: string, title?: string}} Cell */
 
 const state = {
@@ -28,6 +31,10 @@ const state = {
   /** Release card per project (index.md#release), fetched per project after the table; a
    * `configured: false` answer is kept too, so it renders no card. @type {Record<string, ReleaseStatus>} */
   release: {},
+  /** The spec kit card (index.md#kit); null until the first answer. @type {KitStatus | null} */
+  kit: null,
+  /** The last Update all answer, shown until a refetch clears it (see loadKit). @type {{result: KitUpdateResult | null, error: string, at: number} | null} */
+  kitAnswer: null,
 };
 
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -56,6 +63,31 @@ async function load() {
   // Release cards: fetched once per project here (later by their own events and the 15 s timer),
   // so a lane event never re-probes every environment.
   projects.filter((p) => !(p.name in state.release)).forEach((p) => loadRelease(p.name));
+  loadKit();
+}
+
+// The spec kit card (index.md#kit): file I/O only on the server, refetched with the list and on
+// any `actions` event. One fetch at a time, with one more after it when an event came meanwhile.
+// Update all's own request files raise `actions` at once, so the answer outlives the refetches of
+// its first seconds (KIT_ANSWER_MS); the first refetch after that clears it.
+const KIT_ANSWER_MS = 15000;
+let kitInFlight = /** @type {boolean | null} */ (null);
+async function loadKit() {
+  if (kitInFlight !== null) { kitInFlight = true; return; }
+  try {
+    do {
+      kitInFlight = false;
+      try {
+        state.kit = /** @type {KitStatus} */ (await Cockpit.api("/api/kit"));
+        if (state.kitAnswer && Date.now() - state.kitAnswer.at > KIT_ANSWER_MS) state.kitAnswer = null;
+        rerender();
+      } catch {
+        // Keep the last answer; a card that never answered stays hidden.
+      }
+    } while (kitInFlight);
+  } finally {
+    kitInFlight = null;
+  }
 }
 
 // One fetch per project at a time; an event during a fetch runs it once more afterwards, so the
@@ -562,6 +594,96 @@ function ReleaseCard({ name, release: r }) {
     </div>`;
 }
 
+// ---- Spec kit card (index.md#kit) ----
+
+/** Why Update all would skip a project, from the last GET; null when it would request it. The
+ * server checks again (its watcher check is the Run button's, not the lock file). */
+function kitSkipReason(/** @type {KitProject} */ p) {
+  if (!p.action) return "no kit-update action";
+  if (!p.watcher) return "no watcher runs";
+  if (p.pending) return "already queued";
+  return null;
+}
+
+/** The row's run state: queued, the reason it cannot run, or the last run. */
+function KitRunCell({ /** @type {KitProject} */ p }) {
+  if (p.pending) return html`<em>queued</em>`;
+  if (!p.action) return html`<span class="muted">no kit-update action</span>`;
+  if (!p.watcher) return html`<span class="muted">no watcher</span>`;
+  if (!p.last) return null;
+  // Plain, as on the project page's Actions card.
+  return html`<span>${shortTime(p.last.run_at)}: ${p.last.result || "?"}</span>`;
+}
+
+/** @param {{kit: KitStatus, answer: {result: KitUpdateResult | null, error: string, at: number} | null}} props */
+function KitCard({ kit, answer }) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const plan = kit.projects.map((p) => ({ name: p.name, reason: kitSkipReason(p) }));
+  const toRequest = plan.filter((x) => !x.reason);
+  const toSkip = plan.filter((x) => x.reason);
+
+  const confirm = async (/** @type {Event} */ e) => {
+    e.preventDefault();
+    setDialogOpen(false);
+    setSending(true);
+    try {
+      const result = /** @type {KitUpdateResult} */ (await Cockpit.api("/api/kit/update", { method: "POST" }));
+      state.kitAnswer = { result, error: "", at: Date.now() };
+    } catch (err) {
+      const body = /** @type {any} */ (err).body;
+      state.kitAnswer = { result: null, error: (body && body.error) || /** @type {Error} */ (err).message, at: Date.now() };
+    }
+    setSending(false);
+    loadKit();
+  };
+
+  const list = (/** @type {{name: string, reason: string | null}[]} */ items) =>
+    html`<ul>${items.map((x) => html`<li key=${x.name}>${x.name}${x.reason ? html` <span class="muted">${x.reason}</span>` : null}</li>`)}</ul>`;
+
+  return html`
+    <div class="card kit-card" id="kit-card">
+      <h2>
+        <span>Spec kit${kit.latest ? html` <span class="muted kit-latest">latest ${kit.latest}</span>` : null}</span>
+        <span class="row-inline" data-nav-row>
+          <button id="kit-update-all" class="secondary" disabled=${!toRequest.length || sending}
+            title=${toRequest.length ? "" : "no project can be requested"} onClick=${() => setDialogOpen(true)}>Update all</button>
+        </span>
+      </h2>
+      <ul class="kit-list">
+        ${kit.projects.map((p) => html`
+          <li key=${p.name}>
+            <a class="kit-name" href=${"project.html?p=" + encodeURIComponent(p.name)} title=${p.name}>${p.name}</a>
+            <span class=${"kit-version" + (p.behind ? " behind" : p.version ? "" : " muted")}
+              title=${p.behind ? `behind ${kit.latest}` : ""}>${p.version || "-"}</span>
+            <span class="kit-run"><${KitRunCell} p=${p}/></span>
+          </li>`)}
+      </ul>
+      ${answer ? html`<div class="kit-answer">
+        ${answer.error ? html`<div class="dialog-error">${answer.error}</div>` : null}
+        ${answer.result ? html`
+          <div>Requested: ${answer.result.requested.length ? answer.result.requested.join(", ") : html`<span class="muted">none</span>`}</div>
+          ${answer.result.skipped.length ? html`<div>Skipped: ${answer.result.skipped.map((s, i) => html`${i ? ", " : ""}${s.name} <span class="muted">(${s.reason})</span>`)}</div>` : null}` : null}
+      </div>` : null}
+      <${Dialog} id="kit-confirm" open=${dialogOpen} onClose=${() => setDialogOpen(false)}>
+        <form onSubmit=${confirm}>
+          <div class="dialog-header">
+            <h2>Update all</h2>
+            <button type="button" class="icon-btn" aria-label="Close" onClick=${() => setDialogOpen(false)}>×</button>
+          </div>
+          <p>Request <code>kit-update</code> in:</p>
+          ${toRequest.length ? list(toRequest) : html`<p class="muted">no project</p>`}
+          ${toSkip.length ? html`<p>Skipped:</p>${list(toSkip)}` : null}
+          <div class="dialog-footer" data-nav-row>
+            <button type="button" class="secondary" onClick=${() => setDialogOpen(false)}>Cancel</button>
+            <button type="submit" disabled=${!toRequest.length}>Update all</button>
+          </div>
+        </form>
+      <//>
+    </div>`;
+}
+
 // ---- page ----
 
 function Page({ state: s }) {
@@ -572,6 +694,7 @@ function Page({ state: s }) {
     <main class="narrow">
       <${AttentionCard} projects=${s.projects} error=${s.loadError}/>
       <${ProjectsCard} projects=${s.projects} branchFor=${s.branchFor} onAdd=${openDialog}/>
+      ${s.kit && s.kit.projects.length ? html`<${KitCard} kit=${s.kit} answer=${s.kitAnswer}/>` : null}
       ${(s.projects || []).filter((p) => s.release[p.name] && s.release[p.name].configured)
         .map((p) => html`<${ReleaseCard} key=${p.name} name=${p.name} release=${s.release[p.name]}/>`)}
     </main>
@@ -594,7 +717,9 @@ Cockpit.live({
     { kind: "watch", refetch: loadSafely },
     // A release card follows its own project's actions and services; `actions` never refetches
     // the list (index.md "Live updates").
-    { kind: "actions", refetch: onReleaseEvent },
+    // The spec kit card refetches on `actions` from any project (`projects` already reloads the
+    // list, which reloads the card).
+    { kind: "actions", refetch: (/** @type {any} */ evt) => { onReleaseEvent(evt); loadKit(); } },
   ],
 });
 // Health changes write no file: the configured cards also refetch every 15 s while visible.

@@ -213,6 +213,29 @@
  */
 
 /**
+ * @typedef {object} KitProject  One row of GET /api/kit.
+ * @property {string} name
+ * @property {string | null} version
+ * @property {boolean} behind
+ * @property {boolean} action  a valid `kit-update` action
+ * @property {boolean} watcher  `.magnaflow/mf-watch.lock` exists
+ * @property {boolean} pending
+ * @property {{run_at: string, result: string | null} | null} last
+ */
+
+/**
+ * @typedef {object} KitStatus  GET /api/kit (cockpit/index.md#kit)
+ * @property {string | null} latest
+ * @property {KitProject[]} projects
+ */
+
+/**
+ * @typedef {object} KitUpdateResult  POST /api/kit/update
+ * @property {string[]} requested
+ * @property {{name: string, reason: string}[]} skipped
+ */
+
+/**
  * @typedef {object} NewProjectInfo  GET /api/new-project
  * @property {string | null} root
  * @property {string[]} templates

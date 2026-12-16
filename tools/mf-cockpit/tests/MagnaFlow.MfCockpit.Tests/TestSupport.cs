@@ -101,6 +101,9 @@ public sealed class TempProject : IDisposable
         Git(Root, "init", "-q", "-b", "main");
         Git(Root, "config", "user.email", "test@example.com");
         Git(Root, "config", "user.name", "test");
+        // The bytes as written, on every machine: a global core.autocrlf=true (common on Windows)
+        // would otherwise rewrite CRLF on add and hide line-ending changes from git diff.
+        Git(Root, "config", "core.autocrlf", "false");
         Git(Root, "add", "-A");
         Git(Root, "commit", "-q", "-m", "seed");
     }

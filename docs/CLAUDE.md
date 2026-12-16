@@ -27,8 +27,9 @@ project's deviations in `docs/specs/PROJECT.md`, which win (its
   (numbered, cited by a concept's `Why:` line) and
   `docs/context/` for what the outside world said (ISO-dated mail,
   meeting notes, a customer's question). Read the README in each folder
-  before adding a file. A changed decision is a new file that
-  supersedes the old one rather than a rewrite. Context is managed:
+  before adding a file. A fresh decision is edited in place;
+  one that work has leaned on for a while gets a successor that
+  supersedes it. Context is managed:
   one conversation is one file (follow-ups go into it), wrong names,
   dates and links are corrected, noise is removed — what someone said
   and a later-reversed decision stay. Each README says where the line

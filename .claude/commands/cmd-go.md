@@ -33,6 +33,10 @@ which does not implement). Where `docs/specs/PROJECT.md` has a
      work branch, created from `base:`. Never change prompt statuses on
      the checked-out work branch.
    - Update the owning specs with the code, in the same commit.
+   - Commit the code as `command NNNN-name: <title>`, the subject the
+     worker writes, with the cmd's `title` verbatim: a board marker
+     `[mb:<number>]` in the title then links the commit to its item,
+     and a review finds the commit the same way for both executors.
    - Before `done`, run the verification the cmd names — its tests,
      plus the build/test commands in `.magnaflow/config.yml` if the
      repo has one.

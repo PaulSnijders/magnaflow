@@ -8,7 +8,7 @@ file pins what the tools rely on.
 
 ## Files and identity
 
-One command is up to four flat files sharing `NNNN-name`, the command id:
+One command is up to five flat files sharing `NNNN-name`, the command id:
 
 | File | Written by | When |
 |---|---|---|
@@ -16,6 +16,7 @@ One command is up to four flat files sharing `NNNN-name`, the command id:
 | `NNNN-pln-name.md` | agent | only for a plan round with an open question, rewritten in place on re-plan |
 | `NNNN-qa-name.md` | worker appends questions, human answers | only once a question arose; later rounds append |
 | `NNNN-rst-name.md` | agent (worker fallback) | at a terminal outcome |
+| `NNNN-rev-name.md` | review (cc-review skill) | after a review; the tools never read it |
 
 - **Id grammar**: `^\d{4}[B-Z]?-[a-z0-9-]+$`. Ids sort ordinally, so a
   follow-up sits between its parent and the next number

@@ -31,6 +31,14 @@ Install or update the MagnaFlow spec kit in this repo.
    cleanup of docs/spec-kit/.
 ```
 
+After the first install, a project that runs on MagnaFlow updates
+through its `kit-update` action (adopt and update add it to
+`.magnaflow/actions.yml`): a button on the cockpit's Actions card that
+downloads the zip and runs `0002` in its Unattended mode — no
+questions, one `chore: update spec system` commit, the summary in the
+action log. The prompt above remains the way in for a first install, a
+project without MagnaFlow, or one that has no action yet.
+
 ## Use it in a project
 
 Two ways in:
@@ -44,8 +52,9 @@ Two ways in:
      - analyzes the repo and proposes the surface config (you confirm
        names, `help` / `help_language`);
      - places the conventions, commands, skills (specs, brainstorm,
-       architect, cc-review), `scripts/spec_lint.mjs` and the
-       record-folder READMEs;
+       architect, cc-review — all kit-owned and overwritten on update,
+       decision 0031), `scripts/spec_lint.mjs` and the record-folder
+       READMEs;
      - places the CLAUDE section between `spec-kit:begin`/`end`
        markers (updates replace only that span) and pins line endings
        in `.gitattributes`;
@@ -56,8 +65,9 @@ Two ways in:
        worker config, the ignore lines `.magnaflow/*`,
        `!.magnaflow/config.yml` and `!.magnaflow/actions.yml` —
        everything under `.magnaflow/` is machine-local except those two
-       files (see system.md) — and the `magnaflow` skill in
-       `.claude/skills/magnaflow/` (kit 1.4);
+       files (see system.md) — the `magnaflow` skill in
+       `.claude/skills/magnaflow/` (kit 1.4) and the `kit-update`
+       action (kit 1.8);
      - writes the initial specs from the code (calibrate the first 2–3,
        then batches). Existing hand-written help is input, not
        overwritten.
@@ -87,6 +97,8 @@ Two ways in:
     - `NNNN-rst-name.md` — the report the next conversation reads;
     - `NNNN-qa-name.md` — only when questions arise (executor asks,
       human answers beneath);
+    - `NNNN-rev-name.md` — the review of the result (`cc-review`), when
+      one was done;
   - **exceptional** (migrations, auth, payments): a full pipeline,
     added only for that feature.
 - **Numbering**: list `docs/prompts/` on disk and take the highest

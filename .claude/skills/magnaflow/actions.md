@@ -169,6 +169,15 @@ the same conflict state is not tried again. Without such an action, or
 with `on_conflict: null` in the watcher's config, a conflict waits for a
 human.
 
+`kit-update` is the action the spec kit installs itself (adopt and
+update add it when missing, and never change an existing one). Its
+prompt downloads the kit from magnaflow `main` and runs
+`0002-update-spec-system.md` unattended: kit files and skills
+overwritten, project edits moved to `docs/specs/PROJECT.md`, one
+`chore: update spec system` commit, the summary in the action log. It
+is manual only, no schedule; the cockpit can start it for every
+project at once.
+
 ## Rules
 
 - **Guards**: an action is refused, and nothing runs, while a cmd in the
