@@ -293,7 +293,12 @@ public class ChatCommittedFilesTests : IDisposable
         var inView = await PostAsync(client, "/api/projects/proj/chat", new { message = "hi", profile = "app-chat" });
 
         Assert.Equal(["Reading docs/a.md", "Reading .magnaflow/committed/docs/b.md", "Reading /etc/hostname"], Texts(inRoot.Frames, "step"));
-        Assert.Equal(["Reading " + Path.Combine(root, "docs", "a.md"), "Reading docs/b.md", "Reading /etc/hostname"], Texts(inView.Frames, "step"));
+        // Outside the view the path stays absolute, and so is cut at the step length: the temp
+        // directory alone can pass it (a Windows profile path).
+        var outside = Path.Combine(root, "docs", "a.md");
+        if (outside.Length > ChatFrames.StepArgumentMax)
+            outside = outside[..(ChatFrames.StepArgumentMax - 1)] + "…";
+        Assert.Equal(["Reading " + outside, "Reading docs/b.md", "Reading /etc/hostname"], Texts(inView.Frames, "step"));
         // The raw lines stay the agent's own.
         Assert.Equal(_runner.Lines, Texts(inView.Frames, "line"));
     }
