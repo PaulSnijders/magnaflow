@@ -19,11 +19,15 @@ record.
 - Filename: `NNNN-slug.md`. Read the next number off disk (highest
   present + 1, never from memory); slug of 2–5 words naming the *choice*.
   No subfolders — use `topic:` in the frontmatter for retrieval.
-- **A record, not a spec.** When a choice is revisited, write a new
-  decision that supersedes it: `supersedes: NNNN-slug.md` in the new
-  file; in the old one flip `status:` to `superseded` and add one pointer
-  line under its title. Correcting a moved link, a plainly wrong figure
-  or something that should never have been committed is fine.
+- **Edit while it is fresh, supersede once it has history.** Changed
+  your mind before much leans on the choice? Edit the decision in place
+  and let it say what holds now; git keeps the old text. Write a
+  successor only when the old choice has carried real work for a while
+  (weeks, shipped code, other records building on it) and the reversal
+  is itself worth reading: `supersedes: NNNN-slug.md` in the new file;
+  in the old one flip `status:` to `superseded` and add one pointer line
+  under its title. When a successor replaces only part, the old one
+  keeps `status: accepted` and gets the pointer line.
 - Cited, not copied: the owning concept or page spec carries one line —
   `Why: decisions/0012-invoice-rounding.md` — and never repeats the
   argument. The decision never restates the current truth; that is the
