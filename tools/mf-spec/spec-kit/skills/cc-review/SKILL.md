@@ -5,6 +5,8 @@ description: Review an executed cmd of a spec-kit project - lay the rst against 
 
 # CC-review: check the result of a cmd
 
+This project's deviations from this skill are in `docs/specs/PROJECT.md` under `## cc-review`; they win.
+
 The user says the cmd has run and asks to look at the rst, the code and the app.
 Run the steps below and finish with the report. Project details come from the `review:`
 settings and the project's `CLAUDE.md`, not from this skill.

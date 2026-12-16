@@ -39,9 +39,13 @@ Steps:
      `.scratch/brainstorm/`, committed but not part of the record; add
      `.scratch/` to `.ignore` — not `.gitignore` — so agents' default
      searches skip it), the design role (`/architect`) and the review of an
-     executed cmd. Starting points:
-     tune them to the project (its constraints, where the app runs, how
-     to exercise it); after that they belong to the project.
+     executed cmd. They are kit-owned like `specs` (decision 0031 in the
+     magnaflow repo): every update overwrites them. Tune them to the
+     project — its constraints, where the app runs, how to exercise it —
+     through rules in `docs/specs/PROJECT.md` under `## <skill name>`,
+     which each skill reads and which win; not by editing the copy. A
+     project that needs a different skill altogether lists it under
+     `## Own variants` there, and updates leave it alone.
    - `spec-kit/scripts/spec_lint.mjs` → `scripts/spec_lint.mjs` (Node,
      no dependencies; `/spec-drift` runs it for the "Format problems"
      section)
@@ -196,6 +200,32 @@ Steps:
    actions, and the standing rules. It is kit-owned: every update
    overwrites it, so project-specific notes go in CLAUDE.md and
    deviations from the skill in `docs/specs/PROJECT.md`.
+
+   5d. **The `kit-update` action.** Ensure `.magnaflow/actions.yml` has
+   an action named `kit-update`: add it when the name is missing
+   (create the file with `actions:` when there is none; the
+   `!.magnaflow/actions.yml` line of 5b makes it travel), and never
+   change an existing `kit-update`. It is how this project gets the next
+   kit release: a button on the cockpit's Actions card (manual only, no
+   schedule), which runs `0002` unattended. Its prompt stays short on
+   purpose — what an update does lives in `0002`, so a kit release
+   changes it without touching this file:
+
+   ```yaml
+     kit-update:
+       description: Update the MagnaFlow spec kit from magnaflow main, unattended
+       timeout_minutes: 60
+       prompt: |
+         Update the MagnaFlow spec kit in this repo, unattended.
+         Download https://github.com/PaulSnijders/magnaflow/raw/main/tools/mf-spec/spec-kit.zip,
+         unpack it into docs/ so docs/spec-kit/ holds the kit (replace an existing
+         docs/spec-kit/), and delete the zip. Then follow
+         docs/spec-kit/0002-update-spec-system.md in its Unattended mode.
+         Nobody is watching: do not ask. Leave the working tree clean.
+   ```
+
+   Append it at the end of the `actions:` map, indented like the
+   actions already there.
 
 6. **Quality baseline.** Check what the repo already has to catch
    problems mechanically:

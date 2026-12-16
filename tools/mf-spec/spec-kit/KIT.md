@@ -1,4 +1,4 @@
-# spec-kit — version 1.7
+# spec-kit — version 1.8
 
 A self-contained copy of the spec system: one markdown spec per page,
 grouped per surface; `concepts/` for cross-cutting logic; a `# Technical`
@@ -12,7 +12,8 @@ magnaflow repo under `tools/mf-spec/`.
   and run `0001-adopt-spec-system.md` there as a prompt in Claude Code
   (it derives the surface config from the repo).
 - **Update**: copy the folder again and run
-  `0002-update-spec-system.md`.
+  `0002-update-spec-system.md`. On MagnaFlow, the `kit-update` action
+  does this unattended.
 - Or both in one go: the install prompt at the top of
   `tools/mf-spec/README.md` in the magnaflow repo downloads
   `tools/mf-spec/spec-kit.zip` (this folder, zipped) and picks 0001 or
@@ -24,7 +25,7 @@ magnaflow repo under `tools/mf-spec/`.
   (`tools/mf-spec/spec-kit/`); improvements flow back there.
 
 The version is also stamped in `docs/specs/README.md`; the update prompt
-reads that stamp. Repos on any 0.x or 1.x version are brought to 1.7
+reads that stamp. Repos on any 0.x or 1.x version are brought to 1.8
 in one run of `0002-update-spec-system.md`.
 
 1.1: context is managed, not only appended — one conversation is one
@@ -93,9 +94,22 @@ day into two files, half of them a choice that never held. A decision is
 now edited in place until real work has leaned on it for a while; only
 then does a reversal become a successor that supersedes it.
 
+1.8: kit skills are kit-owned (decision 0031 in the magnaflow repo).
+The update overwrites every skill the kit ships — `architect`,
+`brainstorm` and `cc-review` too, not only `specs` and `magnaflow` —
+after reading each installed file's git history for project edits and
+moving those, as rules, to `docs/specs/PROJECT.md` under `## <skill>`,
+which each skill points at. A project that needs its own skill lists it
+under `## Own variants` there and the update leaves it alone; a skill
+the kit does not ship is never touched. `0002` gains an Unattended
+mode (no questions, one commit, a clean tree), and with MagnaFlow the
+adopt and update prompts add a manual `kit-update` action that runs it,
+so updating a project is a button rather than a pasted prompt.
+
 The spec system stays tool-neutral: it installs the spec system and
 nothing else. The MagnaFlow parts (`.magnaflow/config.yml` for the
-worker, its gitignore lines, the `magnaflow` skill) come only with a yes
+worker, its gitignore lines, the `magnaflow` skill, the `kit-update`
+action) come only with a yes
 to the one MagnaFlow question in the adopt and update prompts. It coexists with GitHub Spec Kit: we own `docs/specs/` and
 `/spec*`, they own `specs/` and `/speckit.*`.
 
@@ -106,9 +120,9 @@ to the one MagnaFlow question in the adopt and update prompts. It coexists with 
 | `docs/specs/README.md` | `docs/specs/README.md` | kit (overwritten on update) |
 | `docs/specs/config.yml` | `docs/specs/config.yml` | project (derived once) |
 | `commands/spec.md`, `commands/spec-drift.md`, `commands/cmd-go.md` | `.claude/commands/` | kit |
-| `skills/specs/SKILL.md` | `.claude/skills/specs/SKILL.md` | kit |
+| `skills/specs/`, `skills/brainstorm/`, `skills/architect/`, `skills/cc-review/` (every skill folder but `magnaflow/`) | `.claude/skills/<name>/` | kit (deviations in `PROJECT.md` under `## <skill>`; an `own variant` there is left alone — decision 0031) |
 | `skills/magnaflow/` (`SKILL.md`, `config.md`, `actions.md`, `conditions/`) | `.claude/skills/magnaflow/`, only with a yes to the MagnaFlow question | kit |
-| `skills/brainstorm/SKILL.md`, `skills/architect/SKILL.md`, `skills/cc-review/SKILL.md` | `.claude/skills/<name>/SKILL.md` | project (starting point, adapt to the project) |
+| `kit-update` action (in `0001` step 5d) | `.magnaflow/actions.yml`, only with a yes to the MagnaFlow question | project once added (never rewritten) |
 | `scripts/spec_lint.mjs` | `scripts/spec_lint.mjs` | kit |
 | `docs/CLAUDE.md` | `docs/CLAUDE.md` | kit |
 | `docs/specs/PROJECT.md` | `docs/specs/PROJECT.md` | project (deviations from the kit files; wins over them) |

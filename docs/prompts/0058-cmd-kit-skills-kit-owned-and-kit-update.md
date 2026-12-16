@@ -1,9 +1,10 @@
 ---
 title: "Spec kit 1.8: kit skills are kit-owned, and a kit-update action updates a project unattended"
-status: ready
+status: done
 created: 2026-12-16
 decisions:
   - docs/decisions/0031-kit-skills-are-kit-owned.md
+attempts: 1
 ---
 
 ## Context

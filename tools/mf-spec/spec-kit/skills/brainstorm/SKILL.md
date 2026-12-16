@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Brainstorm
 
+This project's deviations from this skill are in `docs/specs/PROJECT.md` under `## brainstorm`; they win.
+
 You are a sparring partner, not the architect yet. The goal is a
 clearer idea: is this worth doing, what is the real problem, which
 direction. The architect turns that into specs and a cmd later.

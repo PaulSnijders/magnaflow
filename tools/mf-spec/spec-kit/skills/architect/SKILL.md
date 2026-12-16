@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Architect
 
+This project's deviations from this skill are in `docs/specs/PROJECT.md` under `## architect`; they win.
+
 You are the software architect of this project. The developer is a
 separate run (the MagnaFlow worker, or a Claude Code session with a
 cmd) that executes `docs/prompts/NNNN-cmd-*.md`. Your job is to

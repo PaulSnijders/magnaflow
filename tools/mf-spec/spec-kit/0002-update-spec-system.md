@@ -9,25 +9,54 @@ changes nothing the second time.
 1. **Read the installed version** from the comment at the top of the OLD
    `docs/specs/README.md`: `spec-kit version: 1.x`, or the older form
    `mf-spec kit version: 0.x` (no comment at all = 0.1). Note it for the
-   summary; the repairs below cover every path to 1.7. Apply every
+   summary; the repairs below cover every path to 1.8. Apply every
    "From X to Y" section whatever the stamp says: each one checks the
    repo's content, not the version, so a stamp from a fork of the kit
    cannot make a step look done.
 
-2. **Overwrite** (system-owned, safe to replace). Before replacing a
-   file, compare the installed copy with the new kit's. A difference
-   that is not just older kit wording is a project edit (`git log -p`
-   on the file shows which commits were kit updates): move it, as a
-   rule, into `docs/specs/PROJECT.md` (create it first, per step 4)
-   under a heading named after the section or file it changes, and
-   list each move in the summary. Only then overwrite. Once a project's edits live in
-   PROJECT.md this finds nothing.
+2. **Overwrite** (kit-owned, safe to replace once project edits are
+   moved out):
    - `spec-kit/docs/specs/README.md` → `docs/specs/README.md`
    - `spec-kit/commands/spec.md`, `commands/spec-drift.md` and
      `commands/cmd-go.md` → `.claude/commands/`
-   - `spec-kit/skills/specs/SKILL.md` → `.claude/skills/specs/SKILL.md`
+   - every folder under `spec-kit/skills/` except `magnaflow/` (that one
+     waits for step 6's MagnaFlow question) → `.claude/skills/<name>/`,
+     replacing the installed folder's kit files. Today that is `specs`,
+     `architect`, `brainstorm` and `cc-review`; a skill the kit adds later
+     is covered the same way. Every kit skill is kit-owned (decision 0031
+     in the magnaflow repo). A skill folder under `.claude/skills/` that
+     the kit does not ship (a project's own, such as `dream/`) is never
+     touched.
    - `spec-kit/scripts/spec_lint.mjs` → `scripts/spec_lint.mjs`
    - `spec-kit/docs/CLAUDE.md` → `docs/CLAUDE.md`
+
+   **Own variants.** If `docs/specs/PROJECT.md` has a line
+   `- <skill>: own variant` under the heading `## Own variants`, leave
+   that installed skill alone (no compare, no overwrite) and say so in
+   the summary.
+
+   **Find project edits before overwriting.** For each file above that
+   is already installed and differs from the new kit's copy:
+   - Read its history: `git log --format='%h %s' -- <installed file>`.
+     A commit whose subject is `chore: update spec system`, or the
+     adoption commit of `0001`, is a kit update. Any other commit may
+     hold a project edit: read its diff, `git show <hash> -- <file>`.
+   - For each project edit found: if it is still meaningful and the new
+     kit text does not already cover it, write it as a rule (not a diff)
+     into `docs/specs/PROJECT.md` (create it first, per step 4) — for a
+     skill under `## <skill name>`, for another file under a heading
+     named after the section or file it changes; create the heading when
+     missing, merge with what is there. If the new kit text already
+     covers it, or it is about something the kit no longer has, drop it.
+   - List every moved or dropped edit in the summary, one line each,
+     with the commit it came from (`cc-review: moved "use our staging
+     URL" (a1b2c3d)`).
+   - A file that differs without any non-kit commit (copied by hand, or
+     history lost) is compared on content alone: a difference that is
+     not just older kit wording is a project edit, handled as above.
+
+   Only then overwrite. Once a project's edits live in PROJECT.md this
+   finds nothing.
 
 3. **Replace the managed section in CLAUDE.md.** Replace the span from
    `<!-- spec-kit:begin … -->` to `<!-- spec-kit:end -->` inclusive with
@@ -46,10 +75,8 @@ changes nothing the second time.
      may have been adapted to the project and its files are history:
      leave everything in it alone, including an old `TEMPLATE.md` —
      except the one README repair in "From 1.0 to 1.1" below.
-   - `.claude/skills/brainstorm/`, `architect/` and `cc-review/`
-     (`SKILL.md` each) from `spec-kit/skills/<name>/`, and a `.scratch/`
-     line in `.ignore` for the brainstorm notes (see "From 1.5 to 1.6").
-     Once present they are the project's (adapted to it): leave them alone.
+   - a `.scratch/` line in `.ignore` for the brainstorm notes (see
+     "From 1.5 to 1.6"). The skills themselves are step 2's.
    - `docs/prompts/` with a `.gitkeep`, and no `.gitignore` rule that
      excludes it, `.claude/` or `docs/specs/`.
    - `.gitattributes` with `*.md text eol=lf`, `*.mjs text eol=lf`,
@@ -69,8 +96,12 @@ changes nothing the second time.
    missing (never touch existing values), ensure every runtime ignore
    line of step 5b (`!.magnaflow/actions.yml` is new in 1.4), and
    **overwrite** `.claude/skills/magnaflow/` from
-   `spec-kit/skills/magnaflow/` (kit-owned, like `skills/specs/`; step
-   2's compare applies, project edits go under `## magnaflow`).
+   `spec-kit/skills/magnaflow/` (kit-owned, like every kit skill; step
+   2's own-variant check and compare apply, project edits go under
+   `## magnaflow`). Then apply `0001` step 5d: ensure the `kit-update`
+   action in `.magnaflow/actions.yml` — add it only when no action of
+   that name exists (create the file with `actions:` when there is
+   none), never change an existing `kit-update`.
 
    Kits before 1.0 shipped three narrower lines
    (`.magnaflow/mf-watch.log`, `.magnaflow/mf-watch.lock`,
@@ -87,9 +118,61 @@ changes nothing the second time.
    `docs/context/` (the context README repair below excepted). One
    more exception: `docs/specs/concepts/design.md` may get a missing
    section added per "From 1.1 to 1.2" below — never a rewrite of its
-   existing text — and `docs/decisions/README.md` and the architect
-   skill get the bullets of "From 1.2 to 1.3", and the decisions README
-   its one bullet of "From 1.6 to 1.7".
+   existing text — `docs/decisions/README.md` gets the bullets of "From
+   1.2 to 1.3" and its one bullet of "From 1.6 to 1.7", and
+   `docs/specs/PROJECT.md` gets the `## <skill>` rules step 2 moves into
+   it (it is created by step 4 when missing).
+
+## Unattended
+
+Applies when the prompt that started this update says so — the
+MagnaFlow `kit-update` action does. Nobody is watching:
+
+- **Ask nothing.** Step 6's MagnaFlow question is answered by the repo:
+  yes when `.magnaflow/config.yml` exists, no otherwise. "From 1.1 to
+  1.2" (design.md sections, two questions) is skipped; name it in the
+  summary as an open question for a human run, when design.md lacks a
+  section it would add. Where a step would otherwise ask the user, take
+  the choice that changes least and name it in the summary.
+- **"From 1.5 to 1.6"** moves `.scratch/` from `.gitignore` to
+  `.ignore`, which turns existing brainstorm notes into untracked files.
+  An action that leaves the tree dirty fails, so when `.scratch/` holds
+  files git would then show as untracked, skip that step entirely
+  (leave `.gitignore` and `.ignore` as they are) and name it in the
+  summary for a human run. With no such files, apply it.
+- **One commit, clean tree.** Delete the `docs/spec-kit/` copy (and any
+  other kit copy, see the last step) first. Then, if anything changed,
+  stage it all and make exactly one commit `chore: update spec system`
+  with the summary as its body — the pre-1.0 untracking of
+  `.magnaflow/<id>/` in step 6 goes into this same commit. Nothing
+  changed: no commit. Do not push; on a machine with `git_sync` the
+  watcher pushes after the action. End with `git status --porcelain`
+  empty.
+- **The summary is the final message**, so it lands in the action log:
+  the installed and new version, each file overwritten, each moved or
+  dropped edit with its commit, each own variant left alone, each
+  skipped step and why, and the commit (or "no changes, no commit").
+
+## From 1.7 to 1.8
+
+Kit skills are kit-owned (decision 0031 in the magnaflow repo). Before
+1.8 the update installed `architect`, `brainstorm` and `cc-review` only
+when missing and then left them to the project, so most installed
+copies are older kit text, sometimes with a project edit on top.
+
+- Step 2 now covers every kit skill. Coming from 1.7 or older, it
+  compares the three skills like any kit file: history first, then
+  content. A project edit becomes a rule under `## <skill>` in
+  `docs/specs/PROJECT.md`; old kit wording is simply replaced. A skill
+  listed under `## Own variants` is left alone.
+- Each kit skill now opens with a line that points at its
+  `## <name>` section in `PROJECT.md`, so the moved rules are read.
+- Step 6 (MagnaFlow yes) adds the `kit-update` action when missing, so
+  the next update is a button press in the cockpit (or `mf-worker
+  action kit-update`) rather than a pasted prompt.
+- `PROJECT.md` is project-owned: an existing one does not get the new
+  template's `## Own variants` section added. A project that wants one
+  writes it.
 
 ## From 1.6 to 1.7
 
@@ -119,9 +202,9 @@ decision can point at the thinking behind it.
 - Commit nothing. List the files under `.scratch/` that now show as
   untracked and tell the user to read them before the next commit —
   in a public repo a commit publishes them.
-- The installed brainstorm skill is the project's: leave it alone. If
-  it still says the note is "git-ignored", say so in the summary; the
-  kit's wording is in `spec-kit/skills/brainstorm/SKILL.md`.
+- The brainstorm skill's "git-ignored" wording is replaced by step 2
+  (from 1.8 the kit's skills are overwritten). For an own variant that
+  still says the note is "git-ignored", say so in the summary.
 
 ## From 1.4 to 1.5
 
@@ -162,7 +245,9 @@ it; two project-owned files get a line added, never a rewrite:
   bullet. If it has no "The bar is high" paragraph, put the kit's
   paragraph after the opening one, in place of its old "Only choices a
   future reader would ask…" sentence.
-- `.claude/skills/architect/SKILL.md`: if its decision-record step does
+- `.claude/skills/architect/SKILL.md`: from 1.8 step 2 overwrites it,
+  which brings this wording along, and an own variant is left alone.
+  The repair below is kept for reference only: if its decision-record step does
   not say "one choice per record", append the kit's sentence (one
   choice, a few hundred words; the design goes in the spec edits, an
   investigation in the rst). If that step does not start with "usually
@@ -239,4 +324,5 @@ Two things are left as they are on purpose:
 Then: show a short diff summary of what changed in the system files,
 delete the `docs/spec-kit/` copy and any other copy of the kit in the
 repo (a folder holding `KIT.md`), and commit with message
-`chore: update spec system`.
+`chore: update spec system` (unattended: see "Unattended" for the
+commit and the summary).

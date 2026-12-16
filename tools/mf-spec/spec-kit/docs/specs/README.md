@@ -1,6 +1,6 @@
 # Specs — conventions
 
-<!-- spec-kit version: 1.7 — do not edit; used by the update prompt -->
+<!-- spec-kit version: 1.8 — do not edit; used by the update prompt -->
 
 One markdown file per page, grouped per surface. The file path is the
 identity, git history is the timestamp. No frontmatter.
@@ -249,12 +249,16 @@ automatically. Habit: `/simplify` on your own diff before opening a PR.
 ## Project rules
 
 The kit's files — this README, `docs/CLAUDE.md`, `/spec`, `/spec-drift`,
-`/cmd-go`, the `specs` and `magnaflow` skills and `spec_lint` — are
-replaced on every update, so a project never edits them. What a
-project does differently goes in `docs/specs/PROJECT.md`, under a
-heading named after the README section or file it changes
-(`## Branches`, `## cmd-go`). It wins over the kit and no update
-touches it. Rules every session needs go in the root `CLAUDE.md`,
+`/cmd-go`, every skill the kit ships (`specs`, `architect`,
+`brainstorm`, `cc-review`, `magnaflow`) and `spec_lint` — are replaced
+on every update, so a project never edits them. What a project does
+differently goes in `docs/specs/PROJECT.md`, under a heading named
+after the README section or file it changes (`## Branches`,
+`## cmd-go`), or after the skill (`## cc-review`). It wins over the kit
+and no update touches it. A project that needs its own version of a kit
+skill lists it there under `## Own variants` (`- cc-review: own
+variant`), and updates leave that skill alone (decision 0031 in the
+magnaflow repo). Rules every session needs go in the root `CLAUDE.md`,
 outside the kit's `<!-- spec-kit:begin -->` … `<!-- spec-kit:end -->`
 span — the update replaces only that span. `spec_lint` has no override:
 a change there belongs in the kit.

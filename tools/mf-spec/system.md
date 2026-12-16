@@ -219,9 +219,10 @@ the pressure is proportional instead of a wall. Design:
 Master kit: `tools/mf-spec/spec-kit/`; its contents and install/update
 steps are in [KIT.md](spec-kit/KIT.md). The version stamp in the
 conventions README travels with every update; `0002` is idempotent and
-brings any older install to the current version (1.6) in one run. The
-kit is tool-neutral: MagnaFlow's worker config, ignore lines and
-`magnaflow` skill come only with a yes to one optional question in
+brings any older install to the current version (1.8) in one run. The
+kit is tool-neutral: MagnaFlow's worker config, ignore lines,
+`magnaflow` skill and `kit-update` action (which runs `0002` unattended,
+so an update is a cockpit button) come only with a yes to one optional question in
 0001/0002. Phase 0: copy folder + prompt. Phase 1:
 `mf-spec init`/`update` automates the same. Installation order relative
 to other tooling must never matter.
@@ -230,6 +231,13 @@ Kit files are never edited in a target repo: a project's deviations go
 in `docs/specs/PROJECT.md`, which wins over them, and its own CLAUDE.md
 rules sit outside the kit's marked span. An update therefore replaces
 kit files and the span verbatim and loses nothing (decision 0020).
+Every skill the kit ships is a kit file too, not only `specs` and
+`magnaflow` (decision 0031): before overwriting, the update reads the
+installed copy's git history for commits that were not kit updates and
+moves their edits, as rules, to `PROJECT.md` under `## <skill>`. A
+project owns only what the kit does not ship — its own skills, specs,
+records, `config.yml`, `PROJECT.md` — plus any kit skill it declares
+there under `## Own variants`, which the update leaves alone.
 
 ## Where it sits in MagnaFlow
 
