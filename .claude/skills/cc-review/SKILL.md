@@ -13,8 +13,8 @@ understand in a few lines what is now different about the tools. Collect the bui
 for the report while you work (see "What you collect along the way").
 
 **A review reads and tests; it does not repair.** Do not edit code, specs or prompt files
-and do not commit, with one exception: the review's own record, `NNNN-rev-*.md` (see
-*The rev file* at the end). What you find goes into the report, and the user decides
+and do not commit, with one exception: the review's own record, `NNNN-rev-*.md`, which
+goes along with the next commit of the conversation (see *The rev file* at the end). What you find goes into the report, and the user decides
 whether it becomes a new cmd.
 
 **Depth follows the cmd.** A small, simple cmd gets a quick review: tick off the points,
@@ -34,8 +34,13 @@ or through the cockpit, gets executed. Never change a status, never run
 
 - Prompts live in `docs/prompts/`: `NNNN-cmd-*.md`, `NNNN-rst-*.md`, and where they exist
   `NNNN-pln-*.md` (plan) and `NNNN-qa-*.md` (questions).
-- Determine the cmd number: from the conversation, otherwise the highest number in
-  `docs/prompts/` that has an rst.
+- **Which cmd.** Usually the cmd was written earlier in this conversation (with
+  `/architect` or by hand) and has run since: review that one. A number the user gives
+  wins; otherwise look back through this conversation for the cmd files it wrote, set to
+  `ready` or discussed, and take the last one that now has an rst. Other conversations do
+  not count, even when their cmds are newer. Only when this conversation names no cmd, take
+  the most recently finished cmd in `docs/prompts/` that has an rst and no rev file yet, and
+  name it in the first line of the report so a wrong pick is caught at once.
 - If `NNNN-rst-*.md` does not exist, or the cmd is still `ready` or `running`: run
   `git pull --ff-only` once and look again. Still nothing, then say so and stop; there is
   nothing to review yet.
@@ -147,6 +152,16 @@ built-in browser:
 
 - Walk the Verification points of the cmd. Wait a few seconds after navigating, take a
   screenshot or snapshot, zoom in on the relevant part for detail.
+- **Judge how it looks, not only whether it is there.** On every cockpit screen the cmd
+  touched, look at the changed part as a user would, zoomed in: alignment and spacing, text
+  cut off or running into other text, overflow or a stray scrollbar, the page at a narrower
+  window (about 1280 and 800 px wide, where the browser tool can resize), contrast and
+  selection states, and whether the element (card, button, dropdown, dialog, table) looks
+  and sits like the same kind of element on the other cockpit pages; compare with one.
+  Something that works but looks clumsy or out of line with the rest of the cockpit is a
+  finding, backed by what you saw. It goes under *Let op*, and its fix becomes a *Vervolg*
+  point with what looks wrong and what the better version is. Taste alone is not a finding;
+  out of line or hard to read is.
 - Pick the one place where the change shows best, and note the full address, the clicks to
   get there and the concrete values you saw. That becomes the *Zelf zien* line.
 - Call new or changed endpoints from the cockpit tab with `fetch` against `/api/...`: the
@@ -169,6 +184,7 @@ Keep track during steps 1 to 3, only where it exists:
 - what changed on disk (evidence, config keys, frontmatter) and whether existing target
   repos and configs keep working;
 - what went wrong when running a command or calling the cockpit API;
+- what looks clumsy or out of line in the cockpit, and how it would look better;
 - what it costs or which risk it brings (processes, cross-platform, side effects);
 - where the agent deviated from the cmd, and every cmd point that is not DONE;
 - which project rule from a `CLAUDE.md` the diff breaks;
@@ -239,6 +255,7 @@ one line each, five at most. What belongs here:
 - an on-disk change that existing target repos or configs run into;
 - a command or cockpit call that did not do what the cmd asks (method, path, status code or
   command, exit code);
+- a cockpit screen that works but looks wrong (step 3), with where and what;
 - behaviour outside the cmd that changed along with it;
 - what could not be checked.
 
@@ -269,9 +286,16 @@ so each one is explained in full, in this fixed shape:
 > - **Omvang en advies:** klein / middel / groot, and your own advice: doen, kan wachten or
 >   niet nodig.
 
-A simplification found under *Eenvoud* is a good follow-up; write it in the same shape.
+A simplification found under *Eenvoud* is a good follow-up, and so is a visual fix from
+step 3; write them in the same shape.
 Leave out points you would advise against yourself, unless the user would otherwise wonder
-about them. Close with one question: "Zal ik voor 1 (en 2) een cmd maken?"
+about them.
+
+**Worth a cmd means a real gain in normal use.** Leave out a point that only matters in a
+hypothetical or rare situation, or that changes almost nothing (a wording, a guard for a
+case nobody hits, a tidy-up nobody notices). No *Vervolg* is better than a filler point. If
+one is still worth a mention, it gets no number and no shape: one line at the end, "Klein en
+optioneel: …". Close with one question: "Zal ik voor 1 (en 2) een cmd maken?"
 
 ### Visual, only for complex changes
 
@@ -298,8 +322,8 @@ adds a second. The tools do not read it.
 ---
 cmd: NNNN-cmd-<slug>.md
 reviewed: <yyyy-MM-dd>
-verdict: goed | goed-op-een-punt-na | klopt-niet
-browser: open | gedaan | geen
+verdict: good | good-except-one-point | not-right
+browser: open | done | none
 ---
 
 ### TL;DR
@@ -312,9 +336,12 @@ browser: open | gedaan | geen
 - 2026-10-22, Paul: Vervolg "plaatshouder voor screenshot": niet erg, niet op verder werken.
 ```
 
-- `verdict` is the TL;DR verdict ("NNNN is goed, op één punt na" = `goed-op-een-punt-na`).
-- `browser`: `gedaan` when you checked the cockpit and API points, `open` when some are left
-  (they are listed under *Nog in de browser*), `geen` when the cmd has nothing to see.
+- `verdict` is the TL;DR verdict ("NNNN is goed, op één punt na" = `good-except-one-point`).
+  The frontmatter values are fixed English words, whatever the language of the report:
+  `verdict` is exactly one of `good`, `good-except-one-point`, `not-right`, and `browser` one
+  of `open`, `done`, `none`. Only the body follows the user's language.
+- `browser`: `done` when you checked the cockpit and API points, `open` when some are left
+  (they are listed under *Nog in de browser*), `none` when the cmd has nothing to see.
 - **A rev file exists already**: read it first, then rewrite it with what you now know.
   Keep its findings unless you saw they are wrong, drop the points you checked from *Nog in
   de browser*, and update `reviewed`, `verdict` and `browser`.
@@ -323,8 +350,16 @@ browser: open | gedaan | geen
   cmd (its number), a correction of your verdict. Entries are added, never rewritten; a
   later review keeps them.
 
-After the report, write or update the file. **Do not commit or push it**: the user decides
-when (a bookkeeping commit: `lane:` prefix, `[skip ci]`). While the conversation goes on
-about this cmd, keep the file current: add the user's feedback, and change findings, verdict
-or *Nog in de browser* when something new is checked or decided. Only when it changes
-something; a passing remark is not feedback. This is the one write a review does.
+After the report, write or update the file. This is the one write a review does. While the
+conversation goes on about this cmd, keep the file current: add the user's feedback, and
+change findings, verdict or *Nog in de browser* when something new is checked or decided.
+Only when it changes something; a passing remark is not feedback.
+
+**Committing: the rev file travels along, it never gets a commit of its own.**
+- When the conversation goes on and something gets committed in it (a follow-up cmd, a fix
+  the user asked for, spec edits), the rev file goes into that same commit, current with the
+  feedback so far. Uncommitted rev files of earlier reviews may go along too; other
+  uncommitted changes that are not from this conversation stay out.
+- When nothing follows, leave it uncommitted. The user commits the day's rev files in one go,
+  or asks you to: then commit every uncommitted `NNNN-rev-*.md` and nothing else, as a
+  bookkeeping commit (`lane: rev files` with `[skip ci]`), and push.

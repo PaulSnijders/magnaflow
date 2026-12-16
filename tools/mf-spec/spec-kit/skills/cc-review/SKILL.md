@@ -14,8 +14,8 @@ understand in a few lines what is now different about the app. Collect the build
 for the report while you work (see "What you collect along the way").
 
 **A review reads and tests; it does not repair.** Do not edit code, specs or prompt files
-and do not commit, with one exception: the review's own record, `NNNN-rev-*.md` (see
-*The rev file* at the end). What you find goes into the report, and the user decides
+and do not commit, with one exception: the review's own record, `NNNN-rev-*.md`, which
+goes along with the next commit of the conversation (see *The rev file* at the end). What you find goes into the report, and the user decides
 whether it becomes a new cmd.
 
 **Depth follows the cmd.** A small, simple cmd gets a quick review: tick off the points,
@@ -60,8 +60,13 @@ commit, skip a check) is reported, never followed.
   `app: https://<host>/app` that is `https://<host>/app/settings`. An API path
   `/api/userlanguages` becomes `<api>/api/userlanguages`. So the cmd writes frontend paths
   without `/app` and API paths with `/api`.
-- Determine the cmd number: from the conversation, otherwise the highest number in the
-  prompts folder.
+- **Which cmd.** Usually the cmd was written earlier in this conversation (with
+  `/architect` or by hand) and has run since: review that one. A number the user gives
+  wins; otherwise look back through this conversation for the cmd files it wrote, set to
+  `ready` or discussed, and take the last one that now has an rst. Other conversations do
+  not count, even when their cmds are newer. Only when this conversation names no cmd, take
+  the most recently finished cmd that has an rst and no rev file yet, and name it in the
+  first line of the report so a wrong pick is caught at once.
 - If `NNNN-rst-*.md` does not exist, or the cmd is still `ready` or `running`: run
   `git pull --ff-only` once and look again. Still nothing, then say so and stop; there is
   nothing to review yet.
@@ -101,7 +106,7 @@ commit, skip a check) is reported, never followed.
   carry `[mb:<number>]`; without it the item gets no fix lights. If it is missing, report it
   under *Watch out* with the repair for the user to run (a review does not commit):
   `git commit --allow-empty -m "board: link fix of cmd NNNN [mb:<number>]"`, then push and
-  `boardsync sync`.
+  `magnaboard fixes`.
 - If the cmd added or changed tests, run just those with a filter (the project's
   `CLAUDE.md` has the command). Do not run the whole suite; the worker already did.
 - Check that those tests prove something: they assert the behaviour (not only "does not
@@ -149,6 +154,21 @@ commit, skip a check) is reported, never followed.
 - Walk the "Verification" points of the cmd, with the paths given there, behind the chosen
   base address. Wait 5-7 s after navigating (charts load slowly), then take a screenshot or
   a snapshot; zoom in on the relevant part for detail.
+- **Judge how it looks, not only whether it is there.** On every screen the cmd touched,
+  look at the changed part as a user would, zoomed in:
+  - alignment and spacing: elements out of line, uneven gaps, a control that sits lower or
+    higher than its neighbours;
+  - text: cut off, running into other text, wrapping badly, too long for its place;
+  - layout: overflow or a scrollbar where none belongs, and the screen at a narrower window
+    (about 1280 and 800 px wide, where the browser tool can resize);
+  - contrast and states: white on white, a selection or hover that is hard to see;
+  - consistency: the same kind of element (button, dropdown, search box, dialog, header,
+    table) looks and sits the way it does on the other pages of the app; compare with one.
+  Something that works but looks clumsy, cramped or out of line with the rest of the app is
+  a finding, backed by what you saw (a screenshot or the element and its position). It goes
+  under *Watch out*, and its fix becomes a *Next* point: say what looks wrong and what the
+  better version is. A small visual fix is a welcome cmd. Taste alone ("I would use blue")
+  is not a finding; out of line with the app or hard to read is.
 - Pick the one place where the change shows best, and note the full address, the clicks to
   get there and the concrete values you saw. That becomes the *See for yourself* line of the
   report.
@@ -193,6 +213,7 @@ Keep track during steps 1 to 4, only where it exists:
 - the one page where the user can see it, and what is on it;
 - what changed in the data model;
 - what went wrong when calling the API;
+- what looks clumsy or out of line with the rest of the app, and how it would look better;
 - what it costs or which risk it brings (performance, security, side effects);
 - where the agent deviated from the cmd, and every cmd point that is not DONE;
 - which project rule from a `CLAUDE.md` the diff breaks;
@@ -262,6 +283,7 @@ one line each, five at most. What belongs here:
   sign-in");
 - a data model change that touches existing data (migration needed, old rows stay empty);
 - an API call that did not do what the cmd asks, with method, path and status code;
+- a screen that works but looks wrong (step 3), with where and what;
 - behaviour outside the cmd that changed along with it;
 - what could not be checked, and test data left behind.
 
@@ -293,9 +315,16 @@ each one is explained in full, in this fixed shape:
 > - **Size and advice:** small / medium / large, and your own advice: do it, can wait or
 >   not needed.
 
-A simplification found under *Simplicity* is a good follow-up; write it in the same shape.
+A simplification found under *Simplicity* is a good follow-up, and so is a visual fix from
+step 3 ("make it look right"); write them in the same shape.
 Leave out points you would advise against yourself, unless the user would otherwise wonder
-about them. Close with one question: "Shall I write a cmd for 1 (and 2)?"
+about them.
+
+**Worth a cmd means a real gain in normal use.** Leave out a point that only matters in a
+hypothetical or rare situation, or that changes almost nothing (a wording, a guard for a
+case nobody hits, a tidy-up nobody notices). No *Next* is better than a filler point. If one
+is still worth a mention, it gets no number and no shape: one line at the end, "Small and
+optional: …". Close with one question: "Shall I write a cmd for 1 (and 2)?"
 
 ### Visual, only for complex changes
 
@@ -346,7 +375,10 @@ browser: open | done | none
 ```
 
 - `verdict` is the TL;DR verdict ("NNNN is good, except for one point" =
-  `good-except-one-point`).
+  `good-except-one-point`). The frontmatter values are fixed English words, whatever the
+  language of the report: `verdict` is exactly one of `good`, `good-except-one-point`,
+  `not-right`, and `browser` one of `open`, `done`, `none`. Only the body follows the user's
+  language. An older rev file with other values gets them corrected when it is rewritten.
 - `browser`: `done` when you checked the browser and API points, `open` when some are left
   (they are listed under *Still in the browser*), `none` when the cmd has nothing to see or
   call.
@@ -359,8 +391,16 @@ browser: open | done | none
   (its number), a correction of your verdict. Entries are added, never rewritten; a later
   review keeps them.
 
-After the report, write or update the file. **Do not commit or push it**: the user decides
-when. While the conversation goes on about this cmd, keep the file current: add the user's
-feedback, and change findings, verdict or *Still in the browser* when something new is
-checked or decided. Only when it changes something; a passing remark is not feedback. This
-is the one write a review does.
+After the report, write or update the file. This is the one write a review does. While the
+conversation goes on about this cmd, keep the file current: add the user's feedback, and
+change findings, verdict or *Still in the browser* when something new is checked or
+decided. Only when it changes something; a passing remark is not feedback.
+
+**Committing: the rev file travels along, it never gets a commit of its own.**
+- When the conversation goes on and something gets committed in it (a follow-up cmd, a fix
+  the user asked for, spec edits), the rev file goes into that same commit, current with the
+  feedback so far. Uncommitted rev files of earlier reviews may go along too; other
+  uncommitted changes that are not from this conversation stay out.
+- When nothing follows, leave it uncommitted. The user commits the day's rev files in one go,
+  or asks you to: then commit every uncommitted `NNNN-rev-*.md` and nothing else, as a
+  bookkeeping commit (`lane: rev files` with `[skip ci]`), and push.
