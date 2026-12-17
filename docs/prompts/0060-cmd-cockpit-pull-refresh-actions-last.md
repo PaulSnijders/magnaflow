@@ -1,9 +1,10 @@
 ---
 title: "Cockpit project page: Pull refreshes the branch list; Actions card back to the bottom"
-status: ready
+status: done
 created: 2026-12-17
 specs:
   - docs/specs/cockpit/project.md
+attempts: 1
 ---
 
 ## Context
