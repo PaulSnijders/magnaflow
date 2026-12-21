@@ -1,6 +1,6 @@
 ---
 name: magnaflow
-description: "How this project is run by MagnaFlow (mf-worker, mf-watch, mf-run, mf-cockpit): the `.magnaflow/` files, `config.yml` (build, test, agent, run services, stable instance) and `actions.yml` (named jobs started from the cockpit or on a schedule). Use when creating or changing a MagnaFlow action, editing `.magnaflow/config.yml`, or when the user asks what MagnaFlow can do or why the worker, watcher or an action behaves as it does."
+description: "How this project is run by MagnaFlow (mf-worker, mf-watch, mf-run, mf-cockpit): the `.magnaflow/` files, `config.yml` (build, test, agent, run services, stable instance) and `actions.yml` (named jobs started from the cockpit or on a schedule). Use when creating or changing a MagnaFlow action, turning nightly dreaming on or off, editing `.magnaflow/config.yml`, or when the user asks what MagnaFlow can do or why the worker, watcher or an action behaves as it does."
 ---
 
 # MagnaFlow in this project
@@ -97,4 +97,4 @@ phase and the attempt.
 | Read | When |
 |---|---|
 | [config.md](config.md) | editing `.magnaflow/config.yml`: build/test commands, agent, agent profiles, `run.services`, `run.stable`, hooks, the release chain |
-| [actions.md](actions.md) | creating, changing or debugging an action in `.magnaflow/actions.yml` |
+| [actions.md](actions.md) | creating, changing or debugging an action in `.magnaflow/actions.yml`; turning nightly dreaming on or off (*Dreaming*) |
