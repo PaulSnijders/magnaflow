@@ -49,8 +49,10 @@ const CONFIG = path.join(SPECS, "config.yml");
 // Folders under docs/ that are never scanned: the prompt lane is a frozen
 // record, the kit copy holds placeholders, and `temp/` is git-ignored
 // scratch — generated reports whose own anchor slugs the project has no
-// reason to keep in step.
-const SKIP_DIRS = new Set(["prompts", "spec-kit", "temp"]);
+// reason to keep in step. `dreams/` holds a project's dream reports:
+// records of one night, never edited afterwards, so a link that broke
+// later (or a path quoted as an example) is nothing anyone can fix.
+const SKIP_DIRS = new Set(["prompts", "spec-kit", "temp", "dreams"]);
 // System files under docs/ whose `file.md#anchor` occurrences are not
 // references: README.md and CLAUDE.md illustrate the convention, and
 // STATUS.md carries this lint's own stdout verbatim — scanning it would
