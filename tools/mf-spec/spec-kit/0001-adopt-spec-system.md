@@ -33,13 +33,15 @@ Steps:
    - `spec-kit/docs/specs/config.yml` → `docs/specs/config.yml`
    - `spec-kit/commands/*` → `.claude/commands/`
    - `spec-kit/skills/specs/SKILL.md` → `.claude/skills/specs/SKILL.md`
-   - `spec-kit/skills/brainstorm/`, `skills/architect/` and
-     `skills/cc-review/` (`SKILL.md` each) → `.claude/skills/<name>/` —
+   - `spec-kit/skills/brainstorm/`, `skills/architect/`,
+     `skills/cc-review/` and `skills/dream/` (`SKILL.md` each) →
+     `.claude/skills/<name>/` —
      idea sparring before design (`/brainstorm`, writes only to
      `.scratch/brainstorm/`, committed but not part of the record; add
      `.scratch/` to `.ignore` — not `.gitignore` — so agents' default
-     searches skip it), the design role (`/architect`) and the review of an
-     executed cmd. They are kit-owned like `specs` (decision 0031 in the
+     searches skip it), the design role (`/architect`), the review of an
+     executed cmd and dreaming (`/dream`; its nightly MagnaFlow actions
+     are not installed, a project turns them on — kit 1.9). They are kit-owned like `specs` (decision 0031 in the
      magnaflow repo): every update overwrites them. Tune them to the
      project — its constraints, where the app runs, how to exercise it —
      through rules in `docs/specs/PROJECT.md` under `## <skill name>`,

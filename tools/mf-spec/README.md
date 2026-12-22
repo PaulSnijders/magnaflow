@@ -52,7 +52,7 @@ Two ways in:
      - analyzes the repo and proposes the surface config (you confirm
        names, `help` / `help_language`);
      - places the conventions, commands, skills (specs, brainstorm,
-       architect, cc-review — all kit-owned and overwritten on update,
+       architect, cc-review, dream — all kit-owned and overwritten on update,
        decision 0031), `scripts/spec_lint.mjs` and the record-folder
        READMEs;
      - places the CLAUDE section between `spec-kit:begin`/`end`
@@ -124,6 +124,7 @@ installed skills live in `.claude/skills/` (masters in `spec-kit/skills/`).
 | Design the change | `/architect` | Reads specs first, decides with you, writes the spec edits, a decision record if needed, and the `NNNN-cmd-*.md` (set `ready` when you approve). Does not implement. |
 | Execute | the worker (mf-watch → mf-worker), or by hand: `/cmd-go [NNNN]` in a fresh Claude Code session | Picks the next `ready` cmd (or the one named), claims it (`running`, pushed), implements, updates specs, writes the rst. One cmd per run. |
 | Review | `cc-review` ("review cmd NNNN") | Lays the rst against the cmd, checks the code with git, exercises the app, reports. |
+| Look back at night | `dream` (`/dream learn`, `clean`, `inspiration`, `report`) | Anchors lessons from recent cmds into the specs, trims a few specs, works out an idea now and then; a report per dream in `docs/dreams/`. Nightly only after the project turns on its actions (the `magnaflow` skill, *Dreaming*). |
 | Specs and behavior | `specs` | Loads automatically whenever behavior or specs change — carries the spec-first rule. |
 
 `/brainstorm`, `/architect` and `/cmd-go` only start when you type them; `cc-review`

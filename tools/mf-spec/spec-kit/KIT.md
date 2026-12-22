@@ -1,4 +1,4 @@
-# spec-kit — version 1.8
+# spec-kit — version 1.9
 
 A self-contained copy of the spec system: one markdown spec per page,
 grouped per surface; `concepts/` for cross-cutting logic; a `# Technical`
@@ -25,7 +25,7 @@ magnaflow repo under `tools/mf-spec/`.
   (`tools/mf-spec/spec-kit/`); improvements flow back there.
 
 The version is also stamped in `docs/specs/README.md`; the update prompt
-reads that stamp. Repos on any 0.x or 1.x version are brought to 1.8
+reads that stamp. Repos on any 0.x or 1.x version are brought to 1.9
 in one run of `0002-update-spec-system.md`.
 
 1.1: context is managed, not only appended — one conversation is one
@@ -106,6 +106,19 @@ mode (no questions, one commit, a clean tree), and with MagnaFlow the
 adopt and update prompts add a manual `kit-update` action that runs it,
 so updating a project is a button rather than a pasted prompt.
 
+1.9: the `dream` skill joins the kit. Dreaming looks back on a
+project's knowledge while nobody works: learn anchors what recent cmds
+and reviews taught into the specs, clean makes a few specs shorter each
+night, inspiration walks the stable instance weekly and works out one
+or two ideas, and report checks the dreams in the morning; each writes
+a report in `docs/dreams/`. It lived as a copy per project and the
+copies drifted. The kit ships the skill, never its nightly actions:
+dreaming is off until a project adds them (the recipe *Dreaming* in the
+`magnaflow` skill's `actions.md`), and removing them turns it off
+again. Learn now lists earlier findings nothing settled under *Still
+open*, those seen again first, because findings that were reported once
+and then left kept coming back.
+
 The spec system stays tool-neutral: it installs the spec system and
 nothing else. The MagnaFlow parts (`.magnaflow/config.yml` for the
 worker, its gitignore lines, the `magnaflow` skill, the `kit-update`
@@ -120,7 +133,7 @@ to the one MagnaFlow question in the adopt and update prompts. It coexists with 
 | `docs/specs/README.md` | `docs/specs/README.md` | kit (overwritten on update) |
 | `docs/specs/config.yml` | `docs/specs/config.yml` | project (derived once) |
 | `commands/spec.md`, `commands/spec-drift.md`, `commands/cmd-go.md` | `.claude/commands/` | kit |
-| `skills/specs/`, `skills/brainstorm/`, `skills/architect/`, `skills/cc-review/` (every skill folder but `magnaflow/`) | `.claude/skills/<name>/` | kit (deviations in `PROJECT.md` under `## <skill>`; an `own variant` there is left alone — decision 0031) |
+| `skills/specs/`, `skills/brainstorm/`, `skills/architect/`, `skills/cc-review/`, `skills/dream/` (every skill folder but `magnaflow/`) | `.claude/skills/<name>/` | kit (deviations in `PROJECT.md` under `## <skill>`; an `own variant` there is left alone — decision 0031) |
 | `skills/magnaflow/` (`SKILL.md`, `config.md`, `actions.md`, `conditions/`) | `.claude/skills/magnaflow/`, only with a yes to the MagnaFlow question | kit |
 | `kit-update` action (in `0001` step 5d) | `.magnaflow/actions.yml`, only with a yes to the MagnaFlow question | project once added (never rewritten) |
 | `scripts/spec_lint.mjs` | `scripts/spec_lint.mjs` | kit |

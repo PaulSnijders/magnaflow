@@ -219,7 +219,7 @@ the pressure is proportional instead of a wall. Design:
 Master kit: `tools/mf-spec/spec-kit/`; its contents and install/update
 steps are in [KIT.md](spec-kit/KIT.md). The version stamp in the
 conventions README travels with every update; `0002` is idempotent and
-brings any older install to the current version (1.8) in one run. The
+brings any older install to the current version (1.9) in one run. The
 kit is tool-neutral: MagnaFlow's worker config, ignore lines,
 `magnaflow` skill and `kit-update` action (which runs `0002` unattended,
 so an update is a cockpit button) come only with a yes to one optional question in

@@ -13,3 +13,13 @@ actions:
     description: Show branch, ahead/behind and the last commits
     script: scripts/actions/git-status
     timeout_minutes: 1
+  kit-update:
+    description: Update the MagnaFlow spec kit from magnaflow main, unattended
+    timeout_minutes: 60
+    prompt: |
+      Update the MagnaFlow spec kit in this repo, unattended.
+      Download https://github.com/PaulSnijders/magnaflow/raw/main/tools/mf-spec/spec-kit.zip,
+      unpack it into docs/ so docs/spec-kit/ holds the kit (replace an existing
+      docs/spec-kit/), and delete the zip. Then follow
+      docs/spec-kit/0002-update-spec-system.md in its Unattended mode.
+      Nobody is watching: do not ask. Leave the working tree clean.

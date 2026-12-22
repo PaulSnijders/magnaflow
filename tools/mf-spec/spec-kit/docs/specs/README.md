@@ -1,6 +1,6 @@
 # Specs — conventions
 
-<!-- spec-kit version: 1.8 — do not edit; used by the update prompt -->
+<!-- spec-kit version: 1.9 — do not edit; used by the update prompt -->
 
 One markdown file per page, grouped per surface. The file path is the
 identity, git history is the timestamp. No frontmatter.
@@ -250,7 +250,7 @@ automatically. Habit: `/simplify` on your own diff before opening a PR.
 
 The kit's files — this README, `docs/CLAUDE.md`, `/spec`, `/spec-drift`,
 `/cmd-go`, every skill the kit ships (`specs`, `architect`,
-`brainstorm`, `cc-review`, `magnaflow`) and `spec_lint` — are replaced
+`brainstorm`, `cc-review`, `dream`, `magnaflow`) and `spec_lint` — are replaced
 on every update, so a project never edits them. What a project does
 differently goes in `docs/specs/PROJECT.md`, under a heading named
 after the README section or file it changes (`## Branches`,

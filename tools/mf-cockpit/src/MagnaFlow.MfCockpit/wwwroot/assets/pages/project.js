@@ -587,10 +587,14 @@ function GitCard({ git, gitError, branches, switchResult, laneRunning, watcherAl
       if (r.push) lines.push(`push: ${exitLine(r.push)}`);
       const ok = r.success && (!r.push || r.push.success);
       setPullResult({ text: lines.join("\n"), cls: "run-result " + (ok ? "muted" : "run-error") });
-      await loadGit();
     } catch (err) {
       setPullResult({ text: /** @type {Error} */ (err).message, cls: "run-result run-error" });
     } finally {
+      // A pull fetches even when it is refused, so reload the branch list too (local refs only,
+      // no second fetch) and refetch the rest as after a switch. A refetch error never replaces
+      // the pull's own result line.
+      await Promise.all([loadGit(), loadBranches(false), loadLane(), refreshSummary(), loadRun()])
+        .catch(() => {});
       setPulling(null);
     }
   };
@@ -790,10 +794,9 @@ function ActionsCard({ /** @type {ActionsStatus | null} */ actions, /** @type {b
 
 // ---- page ----
 
-// Card order is the reading order of the page: what is running, with the actions that move it
-// beside it (one .run-actions grid, Run then Actions in DOM order, so keynav reads them in that
-// order), then the lane it is running from, then the way to add to that lane, and only then git
-// and the watcher.
+// Card order is the reading order of the page, all full width: what is running, then the lane it
+// is running from, then the way to add to that lane, then git and the watcher, and the project's
+// actions last. keynav reads rows in DOM order, so the keyboard follows the same order.
 function Page({ state: s }) {
   // Not persisted: every page load starts with the New draft card closed.
   const [draftOpen, setDraftOpen] = useState(false);
@@ -806,15 +809,13 @@ function Page({ state: s }) {
     <${SummaryBar} project=${project} projects=${s.projects} summary=${s.summary} live=${s.live}/>
     <main>
       <${CheckNow} watch=${s.watch} draftOpen=${draftOpen} onToggleDraft=${() => setDraftOpen(!draftOpen)}/>
-      <div class="run-actions">
-        <${RunCard} run=${s.run} error=${s.runError} laneRunning=${laneRunning}/>
-        <${ActionsCard} actions=${s.actions} watcherAlive=${watcherAlive}/>
-      </div>
+      <${RunCard} run=${s.run} error=${s.runError} laneRunning=${laneRunning}/>
       <${LaneCard} lane=${s.lane}/>
       ${draftOpen ? html`<${DraftCard} onCreated=${() => setDraftOpen(false)}/>` : null}
       <${GitCard} git=${s.git} gitError=${s.gitError} branches=${s.branches} switchResult=${s.switchResult}
         laneRunning=${laneRunning} watcherAlive=${watcherAlive} servicesRunning=${servicesRunning}/>
       <${WatchCard} watch=${s.watch}/>
+      <${ActionsCard} actions=${s.actions} watcherAlive=${watcherAlive}/>
     </main>`;
 }
 

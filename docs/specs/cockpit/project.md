@@ -3,17 +3,10 @@
 `project.html?p=<name>` is the working page for one project: what is
 running, the lane, adding to the lane, git, the watcher, and the
 project's actions. Card order is
-the reading order and is deliberate. Appearance follows
-[design](../concepts/design.md#shared-conventions).
-
-The [Run](#run) and [Actions](#actions) cards share the first place
-below the action row: in a viewport of at least 1200px they stand side
-by side, Run on the left and Actions on the right, each half the page
-width and each as tall as its own content. Below 1200px Actions sits
-directly under Run. When only one of the two is shown, it takes the
-full width. The Lane follows, so it stays as high on the page as with
-Run alone. The reading order, for the
-[keyboard rows](index.md#keyboard) too, is Run then Actions.
+the reading order and is deliberate: action row, Run, Lane, New draft
+(when open), Git, Watcher, and Actions last, all full width. The
+[keyboard rows](index.md#keyboard) follow the same order. Appearance
+follows [design](../concepts/design.md#shared-conventions).
 
 The page is a window, not an actor. Every write goes through an endpoint
 that enforces the same rule the button shows, and the server answers 409
@@ -137,7 +130,11 @@ blocks the rest of the page.
   is a link to that commit on the [changes page](changes.md#commit).
 - **Pull** runs exactly `git pull --ff-only`. It is refused on a dirty
   tree or while a command runs. The button is then disabled and its
-  `title` says why.
+  `title` says why. Because a pull fetches, after Pull or Sync (success
+  or failure) the card reloads the header, the commit list *and* the
+  branch list (local refs, no second fetch), so a branch that appeared
+  on the remote can be chosen at once; the lane, the summary and the
+  run card are refetched as after a branch switch.
 - **Sync** takes the Pull button's place when the copy is both ahead and
   behind, which `--ff-only` refuses. It runs `git pull --rebase`, then
   `git push`. Only local commits are replayed, never a merge or a
@@ -171,9 +168,8 @@ state survives a live refresh. See
 
 ## Actions
 
-Shown only when the project has `.magnaflow/actions.yml`. It sits next
-to the Run card (see the top of this page), so the buttons that move
-an environment are beside the services they move. See [actions](../concepts/actions.md). One row per
+Shown only when the project has `.magnaflow/actions.yml`. It is the
+last card on the page, below the Watcher. See [actions](../concepts/actions.md). One row per
 action, in file order: name, `description`, the schedule (`every N min`,
 `daily HH:mm`, `cron <expr>` as written, or `manual`, followed by `· if <condition>` when the action
 has one, `· profile <name>` when it runs under an

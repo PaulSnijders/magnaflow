@@ -178,6 +178,57 @@ overwritten, project edits moved to `docs/specs/PROJECT.md`, one
 is manual only, no schedule; the cockpit can start it for every
 project at once.
 
+## Dreaming
+
+The kit installs the `dream` skill in every project but never its
+actions: nightly dreaming is off until a project turns it on. When the
+user asks to turn dreaming on, install the `commits-since` condition
+(above) if `scripts/actions/` lacks it, add the three actions below
+that are missing (never change an existing one), and commit. Turning a
+dream off is removing its action; the skill stays and does nothing.
+
+```yaml
+  # The dreams of the night: one action per dream, each a fresh session, in
+  # the order of their times (learn before clean). Remove one to skip it.
+  # The condition skips a night without work: no commit in the last 16 hours,
+  # not counting the dreams', the reviews' and the lane's own commits. The
+  # cockpit button ignores it.
+  dream-learn:
+    description: Dream learn - anchor what recent work taught into the specs, with a report in docs/dreams/
+    at: "02:00"
+    condition: scripts/actions/commits-since
+    condition_args: ["16", "dream:", "review:", "lane:"]
+    timeout_minutes: 60
+    prompt: |
+      Follow .claude/skills/dream/SKILL.md as `/dream learn`.
+      Nobody is watching: do not ask. Commit as the skill describes and
+      leave the working tree clean.
+  dream-clean:
+    description: Dream clean - make a handful of specs shorter and sharper, with a report in docs/dreams/
+    at: "03:00"
+    condition: scripts/actions/commits-since
+    condition_args: ["16", "dream:", "review:", "lane:"]
+    timeout_minutes: 60
+    prompt: |
+      Follow .claude/skills/dream/SKILL.md as `/dream clean`.
+      Nobody is watching: do not ask. Commit as the skill describes and
+      leave the working tree clean.
+  dream-inspiration:
+    description: Dream inspiration (weekly) - find a topic on the stable instance, then work out one or two ideas, report only in docs/dreams/
+    cron: "0 4 * * 0"                # Sunday 04:00, the night of Saturday to Sunday
+    timeout_minutes: 150
+    prompt: |
+      Follow .claude/skills/dream/SKILL.md as `/dream inspiration`.
+      Nobody is watching: do not ask. Commit as the skill describes and
+      leave the working tree clean.
+```
+
+Pick times when no cmd usually runs and before any review action of the
+morning. Inspiration uses the stable instance (`run.stable`) through
+the worker's browser; without one it dreams from the specs. A project
+that wants only part of it adds only those actions — learn alone is the
+cheapest start.
+
 ## Rules
 
 - **Guards**: an action is refused, and nothing runs, while a cmd in the

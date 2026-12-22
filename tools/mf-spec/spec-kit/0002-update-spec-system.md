@@ -9,7 +9,7 @@ changes nothing the second time.
 1. **Read the installed version** from the comment at the top of the OLD
    `docs/specs/README.md`: `spec-kit version: 1.x`, or the older form
    `mf-spec kit version: 0.x` (no comment at all = 0.1). Note it for the
-   summary; the repairs below cover every path to 1.8. Apply every
+   summary; the repairs below cover every path to 1.9. Apply every
    "From X to Y" section whatever the stamp says: each one checks the
    repo's content, not the version, so a stamp from a fork of the kit
    cannot make a step look done.
@@ -22,10 +22,10 @@ changes nothing the second time.
    - every folder under `spec-kit/skills/` except `magnaflow/` (that one
      waits for step 6's MagnaFlow question) → `.claude/skills/<name>/`,
      replacing the installed folder's kit files. Today that is `specs`,
-     `architect`, `brainstorm` and `cc-review`; a skill the kit adds later
+     `architect`, `brainstorm`, `cc-review` and `dream`; a skill the kit adds later
      is covered the same way. Every kit skill is kit-owned (decision 0031
      in the magnaflow repo). A skill folder under `.claude/skills/` that
-     the kit does not ship (a project's own, such as `dream/`) is never
+     the kit does not ship (a project's own) is never
      touched.
    - `spec-kit/scripts/spec_lint.mjs` → `scripts/spec_lint.mjs`
    - `spec-kit/docs/CLAUDE.md` → `docs/CLAUDE.md`
@@ -152,6 +152,22 @@ MagnaFlow `kit-update` action does. Nobody is watching:
   the installed and new version, each file overwritten, each moved or
   dropped edit with its commit, each own variant left alone, each
   skipped step and why, and the commit (or "no changes, no commit").
+
+## From 1.8 to 1.9
+
+The `dream` skill is a kit skill now. Step 2 installs it like the
+others; nothing else is added.
+
+- A project that already has its own `.claude/skills/dream/` (copied
+  before 1.9): step 2 compares it like any kit skill, history first,
+  then content. Project edits become rules under `## dream` in
+  `docs/specs/PROJECT.md`; a project that wants to keep its copy lists
+  `- dream: own variant` under `## Own variants`.
+- **Never add, change or remove `dream-*` actions.** A project that
+  dreams already has them and keeps them; one that does not stays off.
+  Turning dreaming on is the user's choice (the `magnaflow` skill's
+  *Dreaming*).
+- Existing `docs/dreams/` reports are records: leave them alone.
 
 ## From 1.7 to 1.8
 
